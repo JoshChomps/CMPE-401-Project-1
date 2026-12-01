@@ -1,0 +1,29 @@
+# Python / Virtual Environment
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Large binary and generated artifacts
+data/
+weights/
+runs/
+*.pt
+*.pth
+*.onnx
+*.engine
+*.zip
+*.tar.gz
+
+# Course handout PDF (avoid redistributing copyrighted course material)
+*.pdf
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

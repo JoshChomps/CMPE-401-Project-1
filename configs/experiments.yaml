@@ -1,0 +1,78 @@
+# Declarative experiment matrix for CMPE 401 Instructor-Defined Project 1
+# Hardware target: NVIDIA GeForce RTX 4060 Laptop GPU (8 GB VRAM), AMP FP16
+
+defaults:
+  data: configs/visdrone.yaml
+  seed: 42
+  device: 0
+  amp: true
+  workers: 4
+  project: runs
+
+part_1_baseline:
+  - name: baseline_yolo26n_640
+    model: weights/yolo26n.pt
+    imgsz: 640
+    epochs: 50
+    batch: 16
+    notes: "Primary baseline using YOLO26n (NMS-free end-to-end dual-head, MuSGD, ProgLoss+STAL)."
+
+  - name: baseline_yolo11n_640
+    model: weights/yolo11n.pt
+    imgsz: 640
+    epochs: 50
+    batch: 16
+    notes: "Reference baseline using YOLO11n (C3k2+C2PSA, DFL+NMS)."
+
+part_3_controlled_ablations:
+  model_scale:
+    - { name: scale_yolo26n_640, model: weights/yolo26n.pt, imgsz: 640, epochs: 50, batch: 16 }
+    - { name: scale_yolo26s_640, model: weights/yolo26s.pt, imgsz: 640, epochs: 50, batch: 8 }
+    - { name: scale_yolo26m_640, model: weights/yolo26m.pt, imgsz: 640, epochs: 50, batch: 4 }
+
+  image_resolution:
+    - { name: res_yolo26s_640, model: weights/yolo26s.pt, imgsz: 640, epochs: 50, batch: 8 }
+    - { name: res_yolo26s_960, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4 }
+    - { name: res_yolo26s_1280, model: weights/yolo26s.pt, imgsz: 1280, epochs: 50, batch: 2 }
+
+  augmentation_strategy:
+    - { name: aug_default, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, mosaic: 1.0, copy_paste: 0.0, close_mosaic: 10 }
+    - { name: aug_copypaste_small, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, mosaic: 1.0, copy_paste: 0.3, close_mosaic: 15 }
+    - { name: aug_light, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, mosaic: 0.5, copy_paste: 0.0, mixup: 0.0 }
+
+  lr_schedule_and_batch:
+    - { name: lr_cos_default, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, cos_lr: true, lr0: 0.01 }
+    - { name: lr_linear_low, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, cos_lr: false, lr0: 0.005 }
+    - { name: epochs_100_long, model: weights/yolo26s.pt, imgsz: 960, epochs: 100, batch: 4, cos_lr: true, patience: 20 }
+
+part_4_iterative_improvements:
+  - name: iter_1_regularization_control
+    base: scale_yolo26s_640
+    hypothesis: "Reduce val/box overfitting gap observed on 6,471 training images via weight decay, dropout/label-smoothing or copy-paste augmentation, and cosine LR warmup."
+    overrides:
+      weight_decay: 0.0005
+      warmup_epochs: 5.0
+      close_mosaic: 15
+      copy_paste: 0.25
+
+  - name: iter_2_p2_small_object_head
+    base: iter_1_regularization_control
+    hypothesis: "Adding a stride-4 P2 detection head preserves high-resolution spatial features needed for <32x32 px VisDrone targets."
+    overrides:
+      imgsz: 960
+      p2_head: true
+
+  - name: iter_3_sahi_and_wbf_inference
+    base: iter_2_p2_small_object_head
+    hypothesis: "Tiled SAHI inference + Weighted Boxes Fusion improves recall on ultra-small objects in high-res aerial frames for testset-challenge."
+    overrides:
+      sahi_slice_size: 640
+      sahi_overlap: 0.25
+      wbf_iou_thr: 0.55
+
+part_5_multi_version_comparison:
+  - { name: cmp_yolov8n_640, model: weights/yolov8n.pt, imgsz: 640, epochs: 50, batch: 16 }
+  - { name: cmp_yolo11n_640, model: weights/yolo11n.pt, imgsz: 640, epochs: 50, batch: 16 }
+  - { name: cmp_yolo26n_640, model: weights/yolo26n.pt, imgsz: 640, epochs: 50, batch: 16 }
+  - { name: cmp_yolo11s_640, model: weights/yolo11s.pt, imgsz: 640, epochs: 50, batch: 8 }
+  - { name: cmp_yolo26s_640, model: weights/yolo26s.pt, imgsz: 640, epochs: 50, batch: 8 }

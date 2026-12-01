@@ -1,0 +1,294 @@
+{
+  "splits": {
+    "train": {
+      "image_count": 6471,
+      "label_file_count": 6471,
+      "missing_labels": 0,
+      "orphan_labels": 0,
+      "invalid_rows": 0,
+      "out_of_bounds_rows": 0,
+      "total_boxes": 343204,
+      "class_distribution": {
+        "pedestrian": {
+          "count": 79337,
+          "pct": 23.12
+        },
+        "people": {
+          "count": 27059,
+          "pct": 7.88
+        },
+        "bicycle": {
+          "count": 10480,
+          "pct": 3.05
+        },
+        "car": {
+          "count": 144866,
+          "pct": 42.21
+        },
+        "van": {
+          "count": 24956,
+          "pct": 7.27
+        },
+        "truck": {
+          "count": 12875,
+          "pct": 3.75
+        },
+        "tricycle": {
+          "count": 4812,
+          "pct": 1.4
+        },
+        "awning-tricycle": {
+          "count": 3246,
+          "pct": 0.95
+        },
+        "bus": {
+          "count": 5926,
+          "pct": 1.73
+        },
+        "motor": {
+          "count": 29647,
+          "pct": 8.64
+        }
+      },
+      "scale_distribution": {
+        "ultra_tiny_lt_16sq": {
+          "count": 89263,
+          "pct": 26.01
+        },
+        "small_lt_32sq": {
+          "count": 207604,
+          "pct": 60.49
+        },
+        "medium_32sq_to_96sq": {
+          "count": 116620,
+          "pct": 33.98
+        },
+        "large_ge_96sq": {
+          "count": 18980,
+          "pct": 5.53
+        }
+      },
+      "objects_per_image": {
+        "mean": 53.04,
+        "median": 42.0,
+        "p90": 104.0,
+        "max": 902
+      },
+      "top_resolutions": {
+        "1400x1050": 2498,
+        "1400x788": 1299,
+        "2000x1500": 772,
+        "1360x765": 743,
+        "1916x1078": 537
+      },
+      "raw_annotation_stats": {
+        "truncation": {
+          "no_truncation": 329832,
+          "partial_truncation": 13373
+        },
+        "occlusion": {
+          "partial_occlusion": 142249,
+          "no_occlusion": 167304,
+          "heavy_occlusion": 33652
+        },
+        "excluded_ignored_or_score0": 10345
+      }
+    },
+    "val": {
+      "image_count": 548,
+      "label_file_count": 548,
+      "missing_labels": 0,
+      "orphan_labels": 0,
+      "invalid_rows": 0,
+      "out_of_bounds_rows": 0,
+      "total_boxes": 38759,
+      "class_distribution": {
+        "pedestrian": {
+          "count": 8844,
+          "pct": 22.82
+        },
+        "people": {
+          "count": 5125,
+          "pct": 13.22
+        },
+        "bicycle": {
+          "count": 1287,
+          "pct": 3.32
+        },
+        "car": {
+          "count": 14064,
+          "pct": 36.29
+        },
+        "van": {
+          "count": 1975,
+          "pct": 5.1
+        },
+        "truck": {
+          "count": 750,
+          "pct": 1.94
+        },
+        "tricycle": {
+          "count": 1045,
+          "pct": 2.7
+        },
+        "awning-tricycle": {
+          "count": 532,
+          "pct": 1.37
+        },
+        "bus": {
+          "count": 251,
+          "pct": 0.65
+        },
+        "motor": {
+          "count": 4886,
+          "pct": 12.61
+        }
+      },
+      "scale_distribution": {
+        "ultra_tiny_lt_16sq": {
+          "count": 11955,
+          "pct": 30.84
+        },
+        "small_lt_32sq": {
+          "count": 26586,
+          "pct": 68.59
+        },
+        "medium_32sq_to_96sq": {
+          "count": 11105,
+          "pct": 28.65
+        },
+        "large_ge_96sq": {
+          "count": 1068,
+          "pct": 2.76
+        }
+      },
+      "objects_per_image": {
+        "mean": 70.73,
+        "median": 65.0,
+        "p90": 122.9,
+        "max": 317
+      },
+      "top_resolutions": {
+        "1360x765": 408,
+        "960x540": 121,
+        "1920x1080": 19
+      },
+      "raw_annotation_stats": {
+        "truncation": {
+          "no_truncation": 37287,
+          "partial_truncation": 1472
+        },
+        "occlusion": {
+          "no_occlusion": 16810,
+          "partial_occlusion": 18863,
+          "heavy_occlusion": 3086
+        },
+        "excluded_ignored_or_score0": 1410
+      }
+    },
+    "test": {
+      "image_count": 1610,
+      "label_file_count": 1610,
+      "missing_labels": 0,
+      "orphan_labels": 0,
+      "invalid_rows": 0,
+      "out_of_bounds_rows": 0,
+      "total_boxes": 75102,
+      "class_distribution": {
+        "pedestrian": {
+          "count": 21006,
+          "pct": 27.97
+        },
+        "people": {
+          "count": 6376,
+          "pct": 8.49
+        },
+        "bicycle": {
+          "count": 1302,
+          "pct": 1.73
+        },
+        "car": {
+          "count": 28074,
+          "pct": 37.38
+        },
+        "van": {
+          "count": 5771,
+          "pct": 7.68
+        },
+        "truck": {
+          "count": 2659,
+          "pct": 3.54
+        },
+        "tricycle": {
+          "count": 530,
+          "pct": 0.71
+        },
+        "awning-tricycle": {
+          "count": 599,
+          "pct": 0.8
+        },
+        "bus": {
+          "count": 2940,
+          "pct": 3.91
+        },
+        "motor": {
+          "count": 5845,
+          "pct": 7.78
+        }
+      },
+      "scale_distribution": {
+        "ultra_tiny_lt_16sq": {
+          "count": 27346,
+          "pct": 36.41
+        },
+        "small_lt_32sq": {
+          "count": 50837,
+          "pct": 67.69
+        },
+        "medium_32sq_to_96sq": {
+          "count": 21856,
+          "pct": 29.1
+        },
+        "large_ge_96sq": {
+          "count": 2409,
+          "pct": 3.21
+        }
+      },
+      "objects_per_image": {
+        "mean": 46.65,
+        "median": 36.0,
+        "p90": 88.0,
+        "max": 461
+      },
+      "top_resolutions": {
+        "1400x788": 933,
+        "1400x1050": 274,
+        "1360x765": 167,
+        "1916x1078": 151,
+        "960x540": 49
+      },
+      "raw_annotation_stats": {
+        "truncation": {
+          "no_truncation": 71833,
+          "partial_truncation": 3269
+        },
+        "occlusion": {
+          "no_occlusion": 42219,
+          "partial_occlusion": 25894,
+          "heavy_occlusion": 6989
+        },
+        "excluded_ignored_or_score0": 2445
+      }
+    },
+    "test-challenge": {
+      "image_count": 1580,
+      "top_resolutions": {
+        "1400x788": 712,
+        "1400x1050": 491,
+        "1360x765": 150,
+        "1916x1078": 127,
+        "960x540": 64
+      }
+    }
+  }
+}

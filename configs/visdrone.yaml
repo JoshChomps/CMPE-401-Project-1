@@ -1,0 +1,20 @@
+# VisDrone2019-DET dataset configuration for Ultralytics YOLO
+# Source: https://github.com/VisDrone/VisDrone-Dataset
+# Note: images/test-challenge holds the unannotated competition split (1,580 images).
+
+path: C:/Users/canad/OneDrive/Desktop/401/Instructor Defined Project 1/data/VisDrone
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: pedestrian
+  1: people
+  2: bicycle
+  3: car
+  4: van
+  5: truck
+  6: tricycle
+  7: awning-tricycle
+  8: bus
+  9: motor
