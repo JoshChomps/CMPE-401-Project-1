@@ -39,7 +39,7 @@ IDLE_CHECKS = 3  # resources must be free on this many consecutive polls before 
 # Start only when other jobs leave room. A YOLO run needs roughly 3-6 GB of the 8 GB VRAM and ~8 GB of RAM;
 # small jobs from other projects can share the machine, large ones push both into swap (a ~100x slowdown).
 MAX_USED_MIB = 2048
-MIN_FREE_RAM_MIB = 5000
+MIN_FREE_RAM_MIB = 2000  # this laptop idles at ~2-3 GB free with a browser and editors open
 # Back off mid-run when VRAM is nearly full *and* RAM is nearly exhausted for CONTENTION_POLLS polls in a row.
 CONTENDED_VRAM_MIB = 7600
 CONTENDED_FREE_RAM_MIB = 1500
