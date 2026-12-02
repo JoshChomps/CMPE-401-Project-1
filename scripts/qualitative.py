@@ -8,7 +8,7 @@ Prediction sets come from scripts/predict_eval.py (runs/<run>/preds/<split>_<tag
 Writes results/qualitative/<name>/:
   panels/<image>.jpg   one column per set (plus ground truth): the full frame on top, a zoom on the densest
                        window below. Boxes: TP blue, FP orange, missed GT aqua; ignored regions shaded grey.
-  breakdown.md/.json   at the --conf operating point, for each set: precision/recall/F1, recall by object size,
+  breakdown.md/.json   at the --conf operating point, for each set: precision/recall/F1, recall by object size, crowd density,
                        occlusion level and class, and false positives split into localisation errors,
                        class confusions, duplicates and background.
 
@@ -36,6 +36,7 @@ from visdrone_yolo.paths import RESULTS_DIR, RUNS_DIR
 # BGR versions of a CVD-checked categorical trio (blue / orange / aqua); identity is also given by the legend.
 TP_COLOR, FP_COLOR, FN_COLOR, GT_COLOR = (214, 120, 42), (52, 104, 235), (122, 175, 27), (245, 245, 245)
 SIZE_BUCKETS = [("tiny <16px", 0, 16), ("small 16-32px", 16, 32), ("medium 32-96px", 32, 96), ("large >=96px", 96, 1e9)]
+DENSITY_BUCKETS = [("sparse <30/img", 0, 30), ("medium 30-100/img", 30, 100), ("dense >100/img", 100, 10**9)]
 PANEL_W, CROP = 720, 400  # panel width (px); zoom window side in original pixels
 
 
@@ -57,6 +58,11 @@ def group(items: list[dict]) -> dict[int, list[dict]]:
 def size_bucket(box: list[float]) -> str:
     side = (box[2] * box[3]) ** 0.5
     return next(name for name, lo, hi in SIZE_BUCKETS if lo <= side < hi)
+
+
+def density_bucket(n_objects: int) -> str:
+    """Crowd density of an image (val averages ~71 objects/image), used to test the crowded-scene claims."""
+    return next(name for name, lo, hi in DENSITY_BUCKETS if lo <= n_objects < hi)
 
 
 def analyse(gt_by_img: dict, preds_by_img: dict, image_ids: list[int]) -> tuple[dict, dict]:
@@ -90,9 +96,10 @@ def analyse(gt_by_img: dict, preds_by_img: dict, image_ids: list[int]) -> tuple[
             for kind in kinds[~pred_tp]:
                 fp_kinds[kind] += 1
         tp, fp = tp + int(pred_tp.sum()), fp + int((~pred_tp).sum())
+        density = f"density: {density_bucket(len(gts))}"
         for g, found in zip(gts, gt_found):
             for key in ("all", f"size: {size_bucket(g['bbox'])}", f"occlusion: {OCCLUSION_NAMES[g['occlusion']]}",
-                        f"class: {CLASS_NAMES[g['category_id']]}"):
+                        f"class: {CLASS_NAMES[g['category_id']]}", density):
                 agg[key][0] += int(found)
                 agg[key][1] += 1
         per_image[i] = (pred_tp, gt_found)

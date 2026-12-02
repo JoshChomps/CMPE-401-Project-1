@@ -24,6 +24,9 @@ Operating point: confidence best (best = each set's F1-optimal threshold), IoU >
 | class: tricycle (1044) | 0.189 | 0.191 | 0.194 |
 | class: truck (748) | 0.238 | 0.231 | 0.238 |
 | class: van (1973) | 0.305 | 0.340 | 0.344 |
+| density: dense >100/img (15239) | 0.412 | 0.398 | 0.402 |
+| density: medium 30-100/img (21911) | 0.481 | 0.473 | 0.478 |
+| density: sparse <30/img (1459) | 0.608 | 0.581 | 0.586 |
 | occlusion: heavy (3083) | 0.231 | 0.221 | 0.226 |
 | occlusion: none (16749) | 0.575 | 0.564 | 0.569 |
 | occlusion: partial (18777) | 0.392 | 0.381 | 0.386 |

@@ -51,6 +51,18 @@
           "recall": 0.3051,
           "n": 1973
         },
+        "density: dense >100/img": {
+          "recall": 0.4124,
+          "n": 15239
+        },
+        "density: medium 30-100/img": {
+          "recall": 0.4806,
+          "n": 21911
+        },
+        "density: sparse <30/img": {
+          "recall": 0.608,
+          "n": 1459
+        },
         "occlusion: heavy": {
           "recall": 0.2313,
           "n": 3083
@@ -136,6 +148,18 @@
           "recall": 0.3401,
           "n": 1973
         },
+        "density: dense >100/img": {
+          "recall": 0.3979,
+          "n": 15239
+        },
+        "density: medium 30-100/img": {
+          "recall": 0.4731,
+          "n": 21911
+        },
+        "density: sparse <30/img": {
+          "recall": 0.5812,
+          "n": 1459
+        },
         "occlusion: heavy": {
           "recall": 0.2209,
           "n": 3083
@@ -220,6 +244,18 @@
         "class: van": {
           "recall": 0.3436,
           "n": 1973
+        },
+        "density: dense >100/img": {
+          "recall": 0.4024,
+          "n": 15239
+        },
+        "density: medium 30-100/img": {
+          "recall": 0.4778,
+          "n": 21911
+        },
+        "density: sparse <30/img": {
+          "recall": 0.586,
+          "n": 1459
         },
         "occlusion: heavy": {
           "recall": 0.2258,

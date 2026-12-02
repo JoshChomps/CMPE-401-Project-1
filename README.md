@@ -23,7 +23,8 @@
 │   ├── evaluate.py           # val / test-dev metrics, per-class AP, size, speed, confusion matrix
 │   ├── run_queue.py          # unattended, GPU-aware training queue (configs/queue.yaml)
 │   ├── predict_eval.py       # full / tiled+WBF / TTA / NMS-free inference, COCO scoring, challenge export
-│   └── qualitative.py        # side-by-side TP/FP/missed panels and error breakdown
+│   ├── qualitative.py        # side-by-side TP/FP/missed panels and error breakdown
+│   └── bootstrap_ci.py       # paired image-level bootstrap CIs for AP and AP differences
 ├── src/visdrone_yolo/        # Shared paths + experiment resolution (defaults, `base` chains, overrides)
 ├── data/                     # (gitignored) VisDrone images, YOLO labels, raw annotations
 ├── weights/                  # (gitignored) Pretrained YOLO checkpoints
@@ -97,6 +98,12 @@ Outputs a full integrity and distribution report to `results/dataset_audit.json`
 
 `predict_eval.py` scores any inference mode COCO-style (AP, AP50/75, AP by object size, per-class AP) under two protocols: all boxes, and the official VisDrone one that drops boxes lying mostly inside annotated ignored regions. Use `--device cpu` while the GPU is training. `--export` writes the challenge-format `.txt` files plus a zip. `qualitative.py` reads the saved predictions and writes `results/qualitative/<name>/`: comparison panels (true positives, false positives, missed objects, with a zoom on the densest window) and `breakdown.md`, which reports recall by object size, occlusion and class, and false positives split into class confusion, localisation, duplicate and background.
 
+Is a difference real? `bootstrap_ci.py` resamples images (1,000 paired replicates) and reports 95% intervals for AP, AP50 and AP_small, plus the difference from a reference set:
+
+```powershell
+.venv\Scripts\python.exe scripts/bootstrap_ci.py --name full_vs_tiled --preds baseline_yolo26n_640:full_nmsfree_nms70 baseline_yolo26n_640:tiled640_o25_nms_nmsfree
+```
+
 ### 6. Unattended Queue
 
 ```powershell
@@ -104,7 +111,7 @@ Outputs a full integrity and distribution report to `results/dataset_audit.json`
 .venv\Scripts\python.exe scripts/run_queue.py          # run it (stop and restart any time)
 ```
 
-[`configs/queue.yaml`](configs/queue.yaml) lists the experiments in priority order. Before each run the queue waits until no other process holds the GPU, resumes interrupted runs from `last.pt`, then writes the analysis and val metrics for each finished run and rebuilds `results/experiments_table.md`. Experiments with identical resolved settings train once; `results/run_aliases.json` maps the duplicates (e.g. `cmp_yolo26n_640 -> baseline_yolo26n_640`). Progress is logged to `runs/queue.log`. A run that fails before its first checkpoint is parked with `runs/<name>/.failed`; delete that file to retry it.
+[`configs/queue.yaml`](configs/queue.yaml) lists the experiments in priority order. Before each run the queue waits until other jobs leave room: under 2 GB of VRAM in use and at least 5 GB of free RAM. During a run, a watchdog stops training if VRAM and RAM both stay nearly exhausted for 10 minutes, then resumes it from the last finished epoch once there is room again, so other projects on the same laptop take priority instead of both jobs stalling in swap. Interrupted runs resume from `last.pt`. Each finished run gets the Part I/II analysis, val metrics, and full-image and tiled COCO evaluation, and `results/experiments_table.md` is rebuilt. Experiments with identical resolved settings train once; `results/run_aliases.json` maps the duplicates (e.g. `cmp_yolo26n_640 -> baseline_yolo26n_640`). Progress is logged to `runs/queue.log` and each run's output to `runs/_logs/<name>.log`. A run that fails before its first checkpoint is parked with `runs/<name>/.failed`; delete that file to retry it.
 
 ## Documentation
 

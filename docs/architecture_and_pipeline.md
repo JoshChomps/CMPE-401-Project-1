@@ -37,5 +37,6 @@ flowchart LR
 
 ### Why This Matters for VisDrone2019-DET
 
-1. **Dense crowds (`pedestrian`, `people`, `car`, `motor`):** Standard NMS struggles when dozens of small bounding boxes overlap in congested intersections. YOLO26's one-to-one NMS-free head directly addresses this failure mode—making a head-to-head dense-scene recall comparison against YOLO11/YOLOv8 scientifically meaningful.
+1. **Dense crowds (`pedestrian`, `people`, `car`, `motor`):** Standard NMS struggles when dozens of small bounding boxes overlap in congested intersections. YOLO26's one-to-one NMS-free head was designed for this failure mode, which makes a dense-scene recall comparison against YOLO11/YOLOv8 meaningful.
+   - *Measured on our YOLO26n baseline (val):* the NMS-free head raises COCO AP (0.171 vs 0.158) by recovering more objects at low confidence. At each mode's best-F1 operating point, however, its recall in dense frames (>100 objects) is *lower* than the NMS path (0.398 vs 0.412). It leaves duplicate boxes in crowds (2,244 vs 246) and sometimes covers adjacent objects with one box. Running a light NMS (IoU 0.7) on its output keeps the AP gain (0.173) and halves the duplicates. See `results/qualitative/yolo26n_nms_vs_nmsfree/`.
 2. **Ultra-small targets:** Even with STAL, standard YOLO detection strides (`P3=8`, `P4=16`, `P5=32`) downsample a `16×16` px pedestrian to `2×2` cells at P3. Adding a stride-4 **P2 head** preserves fine spatial detail for small-object detection.

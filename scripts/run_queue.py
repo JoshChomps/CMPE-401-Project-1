@@ -2,12 +2,14 @@
 
 For each experiment, in order:
   * skip it if runs/<name>/.done exists, or alias it if its resolved settings match an earlier entry
-  * wait until no other process is using the GPU (8 GB VRAM cannot be shared without a ~10x slowdown)
+  * wait until the machine has room: little VRAM in use by other jobs and enough free system RAM
   * train it, resuming from last.pt if a previous attempt was interrupted
-  * mark it done, then write the Part I/II analysis and val metrics to results/<name>/
+  * while it trains, back off if another job starts competing for the GPU and RAM (both nearly exhausted
+    for ~10 minutes): stop the run, wait for room again, and resume from its last finished epoch
+  * mark it done, then write the Part I/II analysis, val metrics, and full-image + tiled COCO evaluation
 Finally rebuild results/experiments_table.md over every finished run.
 
-Safe to stop (close the window / Ctrl+C) and restart at any time. Log: runs/queue.log
+Safe to stop and restart at any time. Log: runs/queue.log; per-run output: runs/_logs/<name>.log
     python scripts/run_queue.py            # run the queue
     python scripts/run_queue.py --plan     # show what would run, skip, or alias; no GPU use
 """
@@ -15,6 +17,7 @@ Safe to stop (close the window / Ctrl+C) and restart at any time. Log: runs/queu
 from __future__ import annotations
 
 import argparse
+import ctypes
 import json
 import os
 import shutil
@@ -32,11 +35,17 @@ from visdrone_yolo.paths import CONFIGS_DIR, RESULTS_DIR, ROOT_DIR, RUNS_DIR
 PY = sys.executable
 LOG = RUNS_DIR / "queue.log"
 POLL_S = 60
-IDLE_CHECKS = 3  # GPU must be free on this many consecutive polls before a run starts
-# Start only when other jobs leave enough VRAM. A YOLO run needs roughly 3-6 GB of the 8 GB; small jobs from
-# other projects (a few hundred MB) can share the card, but large ones push training into shared system memory.
+IDLE_CHECKS = 3  # resources must be free on this many consecutive polls before a run starts
+# Start only when other jobs leave room. A YOLO run needs roughly 3-6 GB of the 8 GB VRAM and ~8 GB of RAM;
+# small jobs from other projects can share the machine, large ones push both into swap (a ~100x slowdown).
 MAX_USED_MIB = 2048
+MIN_FREE_RAM_MIB = 5000
+# Back off mid-run when VRAM is nearly full *and* RAM is nearly exhausted for CONTENTION_POLLS polls in a row.
+CONTENDED_VRAM_MIB = 7600
+CONTENDED_FREE_RAM_MIB = 1500
+CONTENTION_POLLS = 10
 MAX_STALLED_FAILURES = 3  # park a run after this many consecutive failures that made no epoch progress
+PAUSED = -1000  # run_training() return code when the watchdog stopped the run
 
 
 def log(msg: str) -> None:
@@ -59,14 +68,30 @@ def gpu_state() -> tuple[int, list[str]]:
     return used, [p for p in _smi("--query-compute-apps=pid") if p != str(os.getpid())]
 
 
-def wait_for_gpu() -> None:
+def free_ram_mib() -> int:
+    """Available physical memory (Windows GlobalMemoryStatusEx)."""
+    class MemoryStatus(ctypes.Structure):
+        _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+    status = MemoryStatus()
+    status.dwLength = ctypes.sizeof(MemoryStatus)
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+    return int(status.ullAvailPhys / 2**20)
+
+
+def wait_for_room() -> None:
     free_streak, announced = 0, False
     while free_streak < IDLE_CHECKS:
         used, users = gpu_state()
-        if used > MAX_USED_MIB:
+        ram = free_ram_mib()
+        if used > MAX_USED_MIB or ram < MIN_FREE_RAM_MIB:
             if not announced:
-                log(f"waiting: {used} MiB VRAM in use (limit {MAX_USED_MIB}) by PID(s) {', '.join(users) or '?'}; "
-                    f"polling every {POLL_S}s")
+                log(f"waiting: {used} MiB VRAM in use (limit {MAX_USED_MIB}), {ram} MiB RAM free "
+                    f"(need {MIN_FREE_RAM_MIB}); GPU PID(s) {', '.join(users) or 'none'}; polling every {POLL_S}s")
                 announced = True
             free_streak = 0
         else:
@@ -74,7 +99,8 @@ def wait_for_gpu() -> None:
         if free_streak < IDLE_CHECKS:
             time.sleep(POLL_S)
     used, users = gpu_state()
-    log(f"GPU ready: {used} MiB in use" + (f", sharing with PID(s) {', '.join(users)}" if users else ""))
+    log(f"room to train: {used} MiB VRAM in use, {free_ram_mib()} MiB RAM free"
+        + (f", sharing GPU with PID(s) {', '.join(users)}" if users else ""))
 
 
 def signature(name: str) -> str:
@@ -82,17 +108,29 @@ def signature(name: str) -> str:
 
     Values equal to the Ultralytics default are dropped, so writing a default out explicitly
     (e.g. aug_default's mosaic: 1.0) does not make an otherwise identical run look different.
+    Dataloader workers do not change what is learned and are ignored.
     """
     from ultralytics.utils import DEFAULT_CFG_DICT
 
     model, kwargs, pipeline = to_train_kwargs(resolve_experiment(name))
     kwargs.pop("name")
+    kwargs.pop("workers", None)
     kwargs = {k: v for k, v in kwargs.items() if DEFAULT_CFG_DICT.get(k, object()) != v}
     return json.dumps({"model": model, **kwargs, **pipeline}, sort_keys=True)
 
 
+def training_finished(last: Path) -> bool:
+    """Ultralytics marks a completed (or early-stopped) run by stripping last.pt and setting epoch = -1."""
+    import torch
+
+    try:
+        return torch.load(last, map_location="cpu", weights_only=False).get("epoch", 0) == -1
+    except Exception:  # noqa: BLE001 - a truncated checkpoint is simply "not finished"
+        return False
+
+
 def plan() -> list[tuple[str, str, str | None]]:
-    """[(name, action, alias_of)] where action is 'done', 'alias', 'resume' or 'train'."""
+    """[(name, action, alias_of)]; action is 'done', 'alias', 'finalize', 'resume' or 'train'."""
     queue = yaml.safe_load((CONFIGS_DIR / "queue.yaml").read_text(encoding="utf-8"))["queue"]
     seen: dict[str, str] = {}
     steps = []
@@ -103,10 +141,12 @@ def plan() -> list[tuple[str, str, str | None]]:
             continue
         seen[sig] = name
         run_dir = RUNS_DIR / name
+        last = run_dir / "weights" / "last.pt"
         if (run_dir / ".done").exists():
             steps.append((name, "done", None))
-        elif (run_dir / "weights" / "last.pt").exists():
-            steps.append((name, "resume", None))
+        elif last.exists():
+            # Trained to the end but never marked done (e.g. the queue was stopped during post-processing).
+            steps.append((name, "finalize" if training_finished(last) else "resume", None))
         else:
             steps.append((name, "train", None))
     return steps
@@ -121,8 +161,41 @@ def run(cmd: list[str], log_file: Path | None = None) -> int:
     with log_file.open("a", encoding="utf-8", errors="replace") as f:
         f.write(f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} {' '.join(cmd[1:])} =====\n")
         f.flush()
-        env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
-        return subprocess.run(cmd, cwd=ROOT_DIR, stdout=f, stderr=subprocess.STDOUT, env=env).returncode
+        return subprocess.run(cmd, cwd=ROOT_DIR, stdout=f, stderr=subprocess.STDOUT, env=_env()).returncode
+
+
+def _env() -> dict:
+    return {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+
+
+def run_training(cmd: list[str], log_file: Path) -> int:
+    """Run training with a contention watchdog. Returns the exit code, or PAUSED if the watchdog stopped it."""
+    log("$ " + " ".join(cmd[1:]) + f"  > {log_file.relative_to(ROOT_DIR)}")
+    log_file.parent.mkdir(parents=True, exist_ok=True)
+    with log_file.open("a", encoding="utf-8", errors="replace") as f:
+        f.write(f"\n===== {datetime.now():%Y-%m-%d %H:%M:%S} {' '.join(cmd[1:])} =====\n")
+        f.flush()
+        proc = subprocess.Popen(cmd, cwd=ROOT_DIR, stdout=f, stderr=subprocess.STDOUT, env=_env())
+        contended = 0
+        while True:
+            try:
+                return proc.wait(timeout=POLL_S)
+            except subprocess.TimeoutExpired:
+                pass
+            try:
+                used, users = gpu_state()
+            except (subprocess.CalledProcessError, ValueError, IndexError):
+                continue
+            ram = free_ram_mib()
+            contended = contended + 1 if used >= CONTENDED_VRAM_MIB and ram < CONTENDED_FREE_RAM_MIB else 0
+            if contended >= CONTENTION_POLLS:
+                log(f"contention: {used} MiB VRAM in use and {ram} MiB RAM free for {CONTENTION_POLLS} polls "
+                    f"(other GPU PID(s): {', '.join(u for u in users if u != str(proc.pid)) or 'none'}); "
+                    "stopping the run to resume later")
+                # taskkill /T also stops the dataloader worker processes.
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+                proc.wait()
+                return PAUSED
 
 
 def epochs_done(run_dir: Path) -> int:
@@ -145,12 +218,12 @@ def eval_batch(imgsz: int) -> int:
 
 
 def post_process(name: str) -> None:
-    imgsz = int(resolve_experiment(name)["imgsz"])
+    settings = resolve_experiment(name)
     run([PY, "scripts/analyze_runs.py", name])
-    run([PY, "scripts/evaluate.py", name, "--split", "val", "--batch", str(eval_batch(imgsz))])
+    run([PY, "scripts/evaluate.py", name, "--split", "val", "--batch", str(eval_batch(int(settings["imgsz"])))])
     # COCO-style AP by object size for the full-image and tiled modes. YOLO26 uses its NMS-free head, which
     # scored higher AP than its NMS path on the baseline.
-    nms_free = ["--nms-free"] if "yolo26" in str(resolve_experiment(name)["model"]) else []
+    nms_free = ["--nms-free"] if "yolo26" in str(settings["model"]) else []
     log_file = RUNS_DIR / "_logs" / f"{name}.eval.log"
     run([PY, "scripts/predict_eval.py", name, "--split", "val", *nms_free], log_file)
     run([PY, "scripts/predict_eval.py", name, "--split", "val", "--tiled", "640", "--merge", "nms", *nms_free], log_file)
@@ -175,45 +248,56 @@ def rebuild_table() -> None:
         run([PY, "scripts/analyze_runs.py", *done, "--table", str(RESULTS_DIR / "experiments_table.md")])
 
 
+def finish(name: str, hours: float | None = None) -> None:
+    (RUNS_DIR / name / ".done").write_text(f"{datetime.now().isoformat()}\n", encoding="utf-8")
+    log(f"finished {name}" + (f" in {hours:.2f} h" if hours is not None else " (completed earlier)"))
+    post_process(name)
+    rebuild_table()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--plan", action="store_true", help="Print the plan and exit")
     args = parser.parse_args()
 
     steps = plan()
+    write_aliases(steps)
     if args.plan:
         for name, action, of in steps:
-            print(f"  {action:7s} {name}" + (f"  (same settings as {of})" if of else ""))
-        write_aliases(steps)
+            print(f"  {action:8s} {name}" + (f"  (same settings as {of})" if of else ""))
         print(f"aliases -> {RESULTS_DIR / 'run_aliases.json'}")
-        print((RESULTS_DIR / "run_aliases.json").read_text(encoding="utf-8"))
         return
 
-    write_aliases(steps)
-    log(f"queue started: {sum(a in ('train', 'resume') for _, a, _ in steps)} run(s) to do")
+    log(f"queue started: {sum(a in ('train', 'resume', 'finalize') for _, a, _ in steps)} run(s) to do")
     failures, last_progress = 0, -1
     while True:
         # Re-plan each time so queue.yaml / experiments.yaml edits take effect between runs.
-        todo = [(n, a) for n, a, _ in plan() if a in ("train", "resume")]
+        todo = [(n, a) for n, a, _ in plan() if a in ("finalize", "train", "resume")]
         todo = [(n, a) for n, a in todo if not (RUNS_DIR / n / ".failed").exists()]
         if not todo:
             break
         name, action = todo[0]
         run_dir = RUNS_DIR / name
+        if action == "finalize":
+            finish(name)
+            continue
         if action == "train" and run_dir.exists():
             # Leftover from a crash before the first checkpoint: move aside so Ultralytics reuses the name.
             stale = run_dir.with_name(f"{name}_stale_{datetime.now():%Y%m%d_%H%M%S}")
             shutil.move(run_dir, stale)
             log(f"moved incomplete {name} (no checkpoint) to {stale.name}")
 
-        wait_for_gpu()
+        wait_for_room()
         log(f"{'resuming' if action == 'resume' else 'starting'} {name}")
         start = time.perf_counter()
         cmd = [PY, "scripts/train.py", name] + (["--resume"] if action == "resume" else [])
         # Outside run_dir on purpose: if run_dir already exists, Ultralytics trains into "<name>-2" instead.
         train_log = RUNS_DIR / "_logs" / f"{name}.log"
-        code = run(cmd, train_log)
+        code = run_training(cmd, train_log)
         hours = (time.perf_counter() - start) / 3600
+        if code == PAUSED:
+            log(f"paused {name} at epoch {epochs_done(run_dir)} after {hours:.2f} h; will resume when there is room")
+            continue
         if code != 0:
             progress = epochs_done(run_dir)
             # A crash after real progress (e.g. CUDA OOM when another job grabbed VRAM) just resumes; only
@@ -234,10 +318,7 @@ def main() -> None:
                 time.sleep(POLL_S)  # let whatever caused it (e.g. a memory spike) settle before retrying
             continue
         failures, last_progress = 0, -1
-        (run_dir / ".done").write_text(f"{datetime.now().isoformat()}\n", encoding="utf-8")
-        log(f"finished {name} in {hours:.2f} h")
-        post_process(name)
-        rebuild_table()
+        finish(name, hours)
 
     log("queue empty: all runs done (or parked as .failed)")
 

@@ -55,7 +55,8 @@ def main() -> None:
     start = time.perf_counter()
     if args.resume:
         last = RUNS_DIR / kwargs["name"] / "weights" / "last.pt"
-        YOLO(str(last)).train(resume=True)
+        # Resume restores the checkpoint's own args; re-apply workers so config changes (RAM limits) take effect.
+        YOLO(str(last)).train(resume=True, workers=kwargs["workers"])
     elif pipeline.get("p2_head"):
         # Ultralytics' stock <family>-p2.yaml adds a stride-4 head; the scale letter comes from the
         # weights name (yolo26s.pt -> yolo26s-p2.yaml). Only index+shape matches transfer (~360/902 tensors for s:

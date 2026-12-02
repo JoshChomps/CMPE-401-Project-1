@@ -6,7 +6,9 @@ defaults:
   seed: 42
   device: 0
   amp: true
-  workers: 4
+  # 2 train workers (+4 for val, which Ultralytics doubles): 4 gave 12 worker processes at ~1 GB each,
+  # which together with another job exhausted the 16 GB of RAM and stalled training in swap.
+  workers: 2
   project: runs
   # Explicit optimizer: with optimizer=auto Ultralytics ignores lr0 and picks by iteration count
   # (AdamW lr=0.000714 for 50 epochs, MuSGD lr=0.01 past 10k iterations), which would confound the
