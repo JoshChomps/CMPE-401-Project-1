@@ -148,6 +148,12 @@ def post_process(name: str) -> None:
     imgsz = int(resolve_experiment(name)["imgsz"])
     run([PY, "scripts/analyze_runs.py", name])
     run([PY, "scripts/evaluate.py", name, "--split", "val", "--batch", str(eval_batch(imgsz))])
+    # COCO-style AP by object size for the full-image and tiled modes. YOLO26 uses its NMS-free head, which
+    # scored higher AP than its NMS path on the baseline.
+    nms_free = ["--nms-free"] if "yolo26" in str(resolve_experiment(name)["model"]) else []
+    log_file = RUNS_DIR / "_logs" / f"{name}.eval.log"
+    run([PY, "scripts/predict_eval.py", name, "--split", "val", *nms_free], log_file)
+    run([PY, "scripts/predict_eval.py", name, "--split", "val", "--tiled", "640", "--merge", "nms", *nms_free], log_file)
 
 
 def write_aliases(steps: list[tuple[str, str, str | None]]) -> None:

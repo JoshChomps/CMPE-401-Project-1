@@ -1,0 +1,176 @@
+{
+  "split": "val",
+  "conf": "best",
+  "sets": {
+    "baseline_yolo26n_640:full_nmsfree_nms70": {
+      "conf": 0.1536,
+      "precision": 0.589,
+      "recall": 0.4433,
+      "F1": 0.5058,
+      "TP": 2402,
+      "FP": 1676,
+      "FN": 3017,
+      "recall_by": {
+        "class: awning-tricycle": {
+          "recall": 0.1667,
+          "n": 114
+        },
+        "class: bicycle": {
+          "recall": 0.1261,
+          "n": 111
+        },
+        "class: bus": {
+          "recall": 0.3333,
+          "n": 9
+        },
+        "class: car": {
+          "recall": 0.7742,
+          "n": 983
+        },
+        "class: motor": {
+          "recall": 0.3402,
+          "n": 1026
+        },
+        "class: pedestrian": {
+          "recall": 0.4792,
+          "n": 1703
+        },
+        "class: people": {
+          "recall": 0.2819,
+          "n": 1174
+        },
+        "class: tricycle": {
+          "recall": 0.24,
+          "n": 125
+        },
+        "class: truck": {
+          "recall": 0.2373,
+          "n": 59
+        },
+        "class: van": {
+          "recall": 0.5652,
+          "n": 115
+        },
+        "occlusion: heavy": {
+          "recall": 0.254,
+          "n": 504
+        },
+        "occlusion: none": {
+          "recall": 0.57,
+          "n": 2114
+        },
+        "occlusion: partial": {
+          "recall": 0.3816,
+          "n": 2801
+        },
+        "size: large >=96px": {
+          "recall": 0.8436,
+          "n": 211
+        },
+        "size: medium 32-96px": {
+          "recall": 0.6357,
+          "n": 1537
+        },
+        "size: small 16-32px": {
+          "recall": 0.4153,
+          "n": 1924
+        },
+        "size: tiny <16px": {
+          "recall": 0.2564,
+          "n": 1747
+        }
+      },
+      "false_positives": {
+        "class confusion": 659,
+        "localisation": 622,
+        "background": 231,
+        "duplicate": 164
+      }
+    },
+    "baseline_yolo26n_640:tiled640_o25_nms_nmsfree_first100": {
+      "conf": 0.2265,
+      "precision": 0.6272,
+      "recall": 0.5136,
+      "F1": 0.5647,
+      "TP": 2783,
+      "FP": 1654,
+      "FN": 2636,
+      "recall_by": {
+        "class: awning-tricycle": {
+          "recall": 0.2193,
+          "n": 114
+        },
+        "class: bicycle": {
+          "recall": 0.2162,
+          "n": 111
+        },
+        "class: bus": {
+          "recall": 0.3333,
+          "n": 9
+        },
+        "class: car": {
+          "recall": 0.8383,
+          "n": 983
+        },
+        "class: motor": {
+          "recall": 0.4366,
+          "n": 1026
+        },
+        "class: pedestrian": {
+          "recall": 0.579,
+          "n": 1703
+        },
+        "class: people": {
+          "recall": 0.293,
+          "n": 1174
+        },
+        "class: tricycle": {
+          "recall": 0.272,
+          "n": 125
+        },
+        "class: truck": {
+          "recall": 0.3898,
+          "n": 59
+        },
+        "class: van": {
+          "recall": 0.6261,
+          "n": 115
+        },
+        "occlusion: heavy": {
+          "recall": 0.3036,
+          "n": 504
+        },
+        "occlusion: none": {
+          "recall": 0.6604,
+          "n": 2114
+        },
+        "occlusion: partial": {
+          "recall": 0.4406,
+          "n": 2801
+        },
+        "size: large >=96px": {
+          "recall": 0.8389,
+          "n": 211
+        },
+        "size: medium 32-96px": {
+          "recall": 0.6897,
+          "n": 1537
+        },
+        "size: small 16-32px": {
+          "recall": 0.5068,
+          "n": 1924
+        },
+        "size: tiny <16px": {
+          "recall": 0.3268,
+          "n": 1747
+        }
+      },
+      "false_positives": {
+        "class confusion": 772,
+        "localisation": 506,
+        "background": 316,
+        "duplicate": 60
+      }
+    }
+  }
+}

@@ -20,7 +20,10 @@
 │   ├── audit_dataset.py      # Validates labels & computes scale/class/density stats
 │   ├── train.py              # Trains a named experiment from configs/experiments.yaml
 │   ├── analyze_runs.py       # Train-vs-val loss curves, metric curves, fitting diagnosis, tables
-│   └── evaluate.py           # val / test-dev metrics, per-class AP, size, speed, confusion matrix
+│   ├── evaluate.py           # val / test-dev metrics, per-class AP, size, speed, confusion matrix
+│   ├── run_queue.py          # unattended, GPU-aware training queue (configs/queue.yaml)
+│   ├── predict_eval.py       # full / tiled+WBF / TTA / NMS-free inference, COCO scoring, challenge export
+│   └── qualitative.py        # side-by-side TP/FP/missed panels and error breakdown
 ├── src/visdrone_yolo/        # Shared paths + experiment resolution (defaults, `base` chains, overrides)
 ├── data/                     # (gitignored) VisDrone images, YOLO labels, raw annotations
 ├── weights/                  # (gitignored) Pretrained YOLO checkpoints
@@ -83,7 +86,18 @@ Outputs a full integrity and distribution report to `results/dataset_audit.json`
 
 > Train one experiment at a time and only when the GPU is otherwise idle: with 8 GB VRAM, a second CUDA job pushes training into shared system memory and slows it by more than an order of magnitude.
 
-### 5. Unattended Queue
+### 5. Inference Modes, Small-Object Metrics, and Qualitative Review
+
+```powershell
+.venv\Scripts\python.exe scripts/predict_eval.py baseline_yolo26n_640 --split val                        # full image
+.venv\Scripts\python.exe scripts/predict_eval.py baseline_yolo26n_640 --split val --nms-free             # YOLO26 one-to-one head
+.venv\Scripts\python.exe scripts/predict_eval.py baseline_yolo26n_640 --split val --tiled 640 --merge wbf
+.venv\Scripts\python.exe scripts/qualitative.py --name nms_vs_tiled --preds baseline_yolo26n_640:full baseline_yolo26n_640:tiled640_o25_nms
+```
+
+`predict_eval.py` scores any inference mode COCO-style (AP, AP50/75, AP by object size, per-class AP) under two protocols: all boxes, and the official VisDrone one that drops boxes lying mostly inside annotated ignored regions. Use `--device cpu` while the GPU is training. `--export` writes the challenge-format `.txt` files plus a zip. `qualitative.py` reads the saved predictions and writes `results/qualitative/<name>/`: comparison panels (true positives, false positives, missed objects, with a zoom on the densest window) and `breakdown.md`, which reports recall by object size, occlusion and class, and false positives split into class confusion, localisation, duplicate and background.
+
+### 6. Unattended Queue
 
 ```powershell
 .venv\Scripts\python.exe scripts/run_queue.py --plan   # what will train / is done / is aliased
