@@ -204,7 +204,8 @@ def main() -> None:
         log(f"{'resuming' if action == 'resume' else 'starting'} {name}")
         start = time.perf_counter()
         cmd = [PY, "scripts/train.py", name] + (["--resume"] if action == "resume" else [])
-        train_log = run_dir / "train.log"
+        # Outside run_dir on purpose: if run_dir already exists, Ultralytics trains into "<name>-2" instead.
+        train_log = RUNS_DIR / "_logs" / f"{name}.log"
         code = run(cmd, train_log)
         hours = (time.perf_counter() - start) / 3600
         if code != 0:
@@ -221,7 +222,7 @@ def main() -> None:
                 # Nothing to resume from, or repeated failures: park it so the rest of the queue proceeds.
                 run_dir.mkdir(parents=True, exist_ok=True)
                 (run_dir / ".failed").write_text(f"exit {code}\n", encoding="utf-8")
-                log(f"parked {name}; see runs/{name}/train.log, delete runs/{name}/.failed to retry it")
+                log(f"parked {name}; see runs/_logs/{name}.log, delete runs/{name}/.failed to retry it")
                 failures, last_progress = 0, -1
             else:
                 time.sleep(POLL_S)  # let whatever caused it (e.g. a memory spike) settle before retrying

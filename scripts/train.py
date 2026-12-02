@@ -45,6 +45,10 @@ def main() -> None:
     print(json.dumps({"model": model_path, **kwargs, "pipeline": pipeline}, indent=2))
     if args.dry_run:
         return
+    run_dir = Path(kwargs["project"]) / kwargs["name"]
+    if not args.resume and not args.smoke and run_dir.exists():
+        # Ultralytics would silently train into "<name>-2", breaking every tool that reads runs/<name>.
+        raise SystemExit(f"{run_dir} already exists: use --resume, or move/delete it to start over.")
 
     from ultralytics import YOLO  # imported late so --list/--dry-run stay fast
 

@@ -148,6 +148,29 @@ def plot_metrics(df: pd.DataFrame, name: str, cm_epoch: int | None, out: Path) -
     plt.close(fig)
 
 
+def training_hours(df: pd.DataFrame) -> float | None:
+    """Total training time. Ultralytics restarts the cumulative `time` column when a run is resumed,
+    so add the last value of every segment before each reset."""
+    if "time" not in df:
+        return None
+    t = df["time"].to_numpy(dtype=float)
+    resets = [i for i in range(1, len(t)) if t[i] < t[i - 1]]
+    return round((t[-1] + sum(t[i - 1] for i in resets)) / 3600, 3)
+
+
+def model_name(run: str, args: dict) -> str:
+    """Starting weights. After a resume, args.yaml records the run's own last.pt instead."""
+    name = Path(str(args["model"])).name
+    if name in ("last.pt", "best.pt"):
+        try:
+            from visdrone_yolo.experiments import resolve_experiment
+
+            return Path(resolve_experiment(run)["model"]).name
+        except KeyError:
+            pass
+    return name
+
+
 def analyze(run_dir: Path, out_root: Path) -> dict:
     df, args = load_run(run_dir)
     name = run_dir.name
@@ -164,10 +187,10 @@ def analyze(run_dir: Path, out_root: Path) -> dict:
     pick = lambda row: {label: round(float(df.loc[row, col]), 4) for col, label in METRICS.items()}  # noqa: E731
     summary = {
         "run": name,
-        "model": Path(str(args["model"])).name,
+        "model": model_name(name, args),
         "settings": {k: args.get(k) for k in ("imgsz", "epochs", "batch", "optimizer", "lr0", "cos_lr",
                                                 "mosaic", "mixup", "close_mosaic", "weight_decay", "seed")},
-        "train_hours": round(float(df["time"].iloc[-1]) / 3600, 3) if "time" in df else None,
+        "train_hours": training_hours(df),
         "best_epoch": int(df.loc[best, "epoch"]),
         "best": pick(best),
         "final": pick(df.index[-1]),
