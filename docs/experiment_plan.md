@@ -22,7 +22,8 @@ Each round holds all other variables fixed and modifies one axis (defined in [co
 
 1. **Model Capacity:** `yolo26n` vs. `yolo26s` vs. `yolo26m` at `imgsz=640`.
 2. **Input Resolution:** `640` vs. `960` vs. `1280` using `yolo26s` (quantifying small-object gain vs. VRAM/throughput cost).
-3. **Data Augmentation Strategy:** Default mosaic vs. copy-paste small-object oversampling vs. reduced mosaic.
+3. **Data Augmentation Strategy:** Default mosaic vs. mosaic + MixUp (`0.15`) vs. reduced mosaic (`0.5`).
+   - *Design note:* Ultralytics `copy_paste` only pastes instance segments and returns early when an image has none, so on box-only VisDrone labels it is a silent no-op. MixUp works on box labels and replaces it as the "stronger" strategy.
 4. **Learning Rate Schedule & Horizon:** Cosine LR vs. linear LR, `50` vs. `100` epochs with early-stopping patience.
 
 ## 4. Part IV — Iterative Model Improvement Cycle
@@ -33,8 +34,8 @@ Every cycle follows the required causal structure:
 
 Planned cycles:
 
-1. **Iteration 1 — Regularization & Overfitting Control:** Tune `weight_decay`, `warmup_epochs`, `close_mosaic`, and `copy_paste` based on Part II fitting diagnostics to narrow the train/val gap and boost rare-class recall.
-2. **Iteration 2 — Architectural Small-Object Enhancement (P2 Stride-4 Head):** Introduce a custom YOLO YAML adding a P2 (`stride=4`) detection layer so `< 32×32` px objects retain high-resolution feature maps.
+1. **Iteration 1 — Regularization & Overfitting Control:** Tune `weight_decay`, `warmup_epochs`, `close_mosaic`, and `mixup` (values in `experiments.yaml` are provisional) based on Part II fitting diagnostics to narrow the train/val gap and boost rare-class recall.
+2. **Iteration 2 — Architectural Small-Object Enhancement (P2 Stride-4 Head):** Use Ultralytics' stock `yolo26s-p2.yaml` (only the backbone transfers from pretrained weights, ~360/902 tensors; the re-indexed neck and heads train from scratch, so compare against a matched-epoch baseline and expect slower early convergence), adding a P2 (`stride=4`) detection layer so `< 32×32` px objects retain high-resolution feature maps.
 3. **Iteration 3 — High-Resolution Tiled Inference (SAHI) & WBF:** Apply overlapping patch slicing (`640×640`, 25% overlap) + Weighted Boxes Fusion at inference time and verify recall/precision trade-offs on `val` and `test-dev`.
 
 ## 5. Part V — Multi-Version YOLO Comparison

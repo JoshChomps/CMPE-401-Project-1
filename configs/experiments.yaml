@@ -35,10 +35,12 @@ part_3_controlled_ablations:
     - { name: res_yolo26s_960, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4 }
     - { name: res_yolo26s_1280, model: weights/yolo26s.pt, imgsz: 1280, epochs: 50, batch: 2 }
 
+  # NOTE: Ultralytics copy_paste only pastes instance *segments*; VisDrone labels are boxes only, so
+  # copy_paste is a silent no-op here. MixUp works on box labels and is used as the "stronger" strategy.
   augmentation_strategy:
-    - { name: aug_default, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, mosaic: 1.0, copy_paste: 0.0, close_mosaic: 10 }
-    - { name: aug_copypaste_small, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, mosaic: 1.0, copy_paste: 0.3, close_mosaic: 15 }
-    - { name: aug_light, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, mosaic: 0.5, copy_paste: 0.0, mixup: 0.0 }
+    - { name: aug_default, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, mosaic: 1.0, mixup: 0.0, close_mosaic: 10 }
+    - { name: aug_mixup, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, mosaic: 1.0, mixup: 0.15, close_mosaic: 10 }
+    - { name: aug_light, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, mosaic: 0.5, mixup: 0.0, close_mosaic: 10 }
 
   lr_schedule_and_batch:
     - { name: lr_cos_default, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, cos_lr: true, lr0: 0.01 }
@@ -48,12 +50,14 @@ part_3_controlled_ablations:
 part_4_iterative_improvements:
   - name: iter_1_regularization_control
     base: scale_yolo26s_640
-    hypothesis: "Reduce val/box overfitting gap observed on 6,471 training images via weight decay, dropout/label-smoothing or copy-paste augmentation, and cosine LR warmup."
+    hypothesis: "Reduce val/box overfitting gap observed on 6,471 training images via stronger weight decay, MixUp augmentation, and a longer LR warmup."
+    # Provisional: finalise these values from the Part II fitting diagnosis of the baseline.
+    # (Ultralytics defaults: weight_decay 0.0005, warmup_epochs 3.0, close_mosaic 10, mixup 0.0.)
     overrides:
-      weight_decay: 0.0005
+      weight_decay: 0.001
       warmup_epochs: 5.0
       close_mosaic: 15
-      copy_paste: 0.25
+      mixup: 0.1
 
   - name: iter_2_p2_small_object_head
     base: iter_1_regularization_control

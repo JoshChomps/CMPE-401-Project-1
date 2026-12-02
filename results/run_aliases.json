@@ -1,0 +1,8 @@
+{
+  "scale_yolo26n_640": "baseline_yolo26n_640",
+  "res_yolo26s_640": "scale_yolo26s_640",
+  "aug_default": "res_yolo26s_960",
+  "cmp_yolo11n_640": "baseline_yolo11n_640",
+  "cmp_yolo26n_640": "baseline_yolo26n_640",
+  "cmp_yolo26s_640": "scale_yolo26s_640"
+}

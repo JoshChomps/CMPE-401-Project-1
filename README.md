@@ -17,8 +17,11 @@
 ├── results/                  # Tracked summary JSON/CSV metrics and report plots
 ├── scripts/
 │   ├── download_resources.py # Pulls VisDrone2019-DET splits & YOLO weights
-│   └── audit_dataset.py      # Validates labels & computes scale/class/density stats
-├── src/visdrone_yolo/        # Shared package utilities and path definitions
+│   ├── audit_dataset.py      # Validates labels & computes scale/class/density stats
+│   ├── train.py              # Trains a named experiment from configs/experiments.yaml
+│   ├── analyze_runs.py       # Train-vs-val loss curves, metric curves, fitting diagnosis, tables
+│   └── evaluate.py           # val / test-dev metrics, per-class AP, size, speed, confusion matrix
+├── src/visdrone_yolo/        # Shared paths + experiment resolution (defaults, `base` chains, overrides)
 ├── data/                     # (gitignored) VisDrone images, YOLO labels, raw annotations
 ├── weights/                  # (gitignored) Pretrained YOLO checkpoints
 ├── runs/                     # (gitignored) Ultralytics training checkpoints & logs
@@ -51,7 +54,7 @@ Verify CUDA availability:
 .venv\Scripts\python.exe scripts/download_resources.py
 ```
 
-This downloads all four **VisDrone2019-DET** splits (`train`, `val`, `test-dev`, and `test-challenge`) into `data/VisDrone/`, preserves original annotations under `data/VisDrone/raw_annotations/` for occlusion/truncation analysis, converts labeled splits to YOLO format, and downloads starter checkpoints (`yolo26n.pt`, `yolo26s.pt`, `yolo11n.pt`, `yolo11s.pt`, `yolov8n.pt`) into `weights/`.
+This downloads all four **VisDrone2019-DET** splits (`train`, `val`, `test-dev`, and `test-challenge`) into `data/VisDrone/`, preserves original annotations under `data/VisDrone/raw_annotations/` for occlusion/truncation analysis, converts labeled splits to YOLO format, and downloads starter checkpoints (`yolo26n.pt`, `yolo26s.pt`, `yolo26m.pt`, `yolo11n.pt`, `yolo11s.pt`, `yolov8n.pt`) into `weights/`.
 
 ### 3. Audit Dataset Integrity & Statistics
 
@@ -60,6 +63,34 @@ This downloads all four **VisDrone2019-DET** splits (`train`, `val`, `test-dev`,
 ```
 
 Outputs a full integrity and distribution report to `results/dataset_audit.json`.
+
+### 4. Train, Analyze, Evaluate
+
+```powershell
+.venv\Scripts\python.exe scripts/train.py --list                          # all experiment names
+.venv\Scripts\python.exe scripts/train.py baseline_yolo26n_640 --dry-run  # print resolved settings
+.venv\Scripts\python.exe scripts/train.py baseline_yolo26n_640 --smoke    # 1 epoch on 5% of train (pipeline check)
+.venv\Scripts\python.exe scripts/train.py baseline_yolo26n_640            # full run -> runs/baseline_yolo26n_640/
+.venv\Scripts\python.exe scripts/train.py baseline_yolo26n_640 --resume   # continue an interrupted run
+```
+
+```powershell
+.venv\Scripts\python.exe scripts/analyze_runs.py baseline_yolo26n_640 baseline_yolo11n_640 --table results/part1_baselines.md
+.venv\Scripts\python.exe scripts/evaluate.py baseline_yolo26n_640 --split val
+```
+
+`analyze_runs.py` writes `results/<run>/loss_curves.png`, `metric_curves.png` and `summary.json` (best/final metrics plus an automatic convergence / over- / underfitting diagnosis). `evaluate.py` writes `results/<run>/eval_<split>.json` and the normalized confusion matrix. Select models on `val`; run `--split test` (test-dev) only on final models.
+
+> Train one experiment at a time and only when the GPU is otherwise idle: with 8 GB VRAM, a second CUDA job pushes training into shared system memory and slows it by more than an order of magnitude.
+
+### 5. Unattended Queue
+
+```powershell
+.venv\Scripts\python.exe scripts/run_queue.py --plan   # what will train / is done / is aliased
+.venv\Scripts\python.exe scripts/run_queue.py          # run it (stop and restart any time)
+```
+
+[`configs/queue.yaml`](configs/queue.yaml) lists the experiments in priority order. Before each run the queue waits until no other process holds the GPU, resumes interrupted runs from `last.pt`, then writes the analysis and val metrics for each finished run and rebuilds `results/experiments_table.md`. Experiments with identical resolved settings train once; `results/run_aliases.json` maps the duplicates (e.g. `cmp_yolo26n_640 -> baseline_yolo26n_640`). Progress is logged to `runs/queue.log`. A run that fails before its first checkpoint is parked with `runs/<name>/.failed`; delete that file to retry it.
 
 ## Documentation
 

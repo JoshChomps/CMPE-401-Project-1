@@ -1,0 +1,30 @@
+# Training queue consumed by scripts/run_queue.py, in priority order (deliverables first, longest runs last).
+# The queue re-reads this file and experiments.yaml before every run, so edits apply to runs not yet started.
+# Experiments whose resolved settings are identical to one already queued are trained once and aliased
+# (recorded in results/run_aliases.json), e.g. cmp_yolo26n_640 == scale_yolo26n_640 == baseline_yolo26n_640.
+#
+# Rough RTX 4060 wall-clock: n@640 ~3 h, s@640 ~5 h, m@640 ~9 h, s@960 ~10 h, s@1280 ~20 h (50 epochs, idle GPU).
+
+queue:
+  # Part I baselines + Part V comparison (n scale)
+  - baseline_yolo26n_640
+  - baseline_yolo11n_640
+  - cmp_yolov8n_640
+  # Part III model scale (also Part V s-scale and the 640 point of the resolution sweep)
+  - scale_yolo26s_640
+  - cmp_yolo11s_640
+  # Part IV iteration 1. Revise its overrides from the baseline's Part II diagnosis before it starts.
+  - iter_1_regularization_control
+  - scale_yolo26m_640
+  # Part III resolution (960 is also the aug_default control)
+  - res_yolo26s_960
+  # Part IV iteration 2 (P2 head @960)
+  - iter_2_p2_small_object_head
+  # Part III augmentation + LR schedule
+  - aug_mixup
+  - aug_light
+  - lr_cos_default
+  - lr_linear_low
+  # Longest runs last
+  - res_yolo26s_1280
+  - epochs_100_long
