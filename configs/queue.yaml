@@ -10,6 +10,8 @@ queue:
   - baseline_yolo26n_640
   - baseline_yolo11n_640
   - cmp_yolov8n_640
+  # Part III optimizer: SGD (baseline) vs MuSGD, the optimizer YOLO26 was designed around
+  - opt_musgd_yolo26n_640
   # Part III model scale (also Part V s-scale and the 640 point of the resolution sweep)
   - scale_yolo26s_640
   - cmp_yolo11s_640

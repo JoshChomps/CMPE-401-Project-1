@@ -8,6 +8,13 @@ defaults:
   amp: true
   workers: 4
   project: runs
+  # Explicit optimizer: with optimizer=auto Ultralytics ignores lr0 and picks by iteration count
+  # (AdamW lr=0.000714 for 50 epochs, MuSGD lr=0.01 past 10k iterations), which would confound the
+  # LR and epoch ablations and the cross-family comparison. SGD is applied identically to every family.
+  optimizer: SGD
+  lr0: 0.01
+  # VisDrone has up to 317 (val) / 461 (test-dev) / 902 (train) objects per image; the default 300 caps recall.
+  max_det: 1000
 
 part_1_baseline:
   - name: baseline_yolo26n_640
@@ -15,7 +22,7 @@ part_1_baseline:
     imgsz: 640
     epochs: 50
     batch: 16
-    notes: "Primary baseline using YOLO26n (NMS-free end-to-end dual-head, MuSGD, ProgLoss+STAL)."
+    notes: "Primary baseline using YOLO26n (NMS-free end-to-end dual-head, ProgLoss+STAL), SGD lr0=0.01."
 
   - name: baseline_yolo11n_640
     model: weights/yolo11n.pt
@@ -41,6 +48,9 @@ part_3_controlled_ablations:
     - { name: aug_default, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, mosaic: 1.0, mixup: 0.0, close_mosaic: 10 }
     - { name: aug_mixup, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, mosaic: 1.0, mixup: 0.15, close_mosaic: 10 }
     - { name: aug_light, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, mosaic: 0.5, mixup: 0.0, close_mosaic: 10 }
+
+  optimizer:
+    - { name: opt_musgd_yolo26n_640, model: weights/yolo26n.pt, imgsz: 640, epochs: 50, batch: 16, optimizer: MuSGD, lr0: 0.01 }
 
   lr_schedule_and_batch:
     - { name: lr_cos_default, model: weights/yolo26s.pt, imgsz: 960, epochs: 50, batch: 4, cos_lr: true, lr0: 0.01 }

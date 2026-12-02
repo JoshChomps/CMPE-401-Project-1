@@ -27,7 +27,7 @@ def main() -> None:
     parser.add_argument("--weights", default="best.pt", help="Checkpoint file in runs/<run>/weights/")
     parser.add_argument("--imgsz", type=int, help="Override inference size (default: the run's training imgsz)")
     parser.add_argument("--batch", type=int, default=8)
-    parser.add_argument("--max-det", type=int, default=300, help="Max detections/image (VisDrone has up to ~900 GT)")
+    parser.add_argument("--max-det", type=int, default=1000, help="Max detections/image (test-dev has up to 461 GT)")
     parser.add_argument("--half", action="store_true", help="FP16 inference")
     args = parser.parse_args()
 

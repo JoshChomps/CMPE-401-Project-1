@@ -24,7 +24,9 @@ Each round holds all other variables fixed and modifies one axis (defined in [co
 2. **Input Resolution:** `640` vs. `960` vs. `1280` using `yolo26s` (quantifying small-object gain vs. VRAM/throughput cost).
 3. **Data Augmentation Strategy:** Default mosaic vs. mosaic + MixUp (`0.15`) vs. reduced mosaic (`0.5`).
    - *Design note:* Ultralytics `copy_paste` only pastes instance segments and returns early when an image has none, so on box-only VisDrone labels it is a silent no-op. MixUp works on box labels and replaces it as the "stronger" strategy.
-4. **Learning Rate Schedule & Horizon:** Cosine LR vs. linear LR, `50` vs. `100` epochs with early-stopping patience.
+4. **Optimizer:** SGD (`lr0=0.01`, used for every other run) vs. MuSGD on `yolo26n` at `640`.
+   - *Design note:* runs pin `optimizer: SGD`. Ultralytics' `optimizer=auto` ignores `lr0` and switches between AdamW (`lr=0.000714`, under 10k iterations, i.e. our 50-epoch runs) and MuSGD (`lr=0.01`, the 100-epoch run), which would confound the LR, epoch, and cross-family comparisons.
+5. **Learning Rate Schedule & Horizon:** Cosine LR vs. linear LR, `50` vs. `100` epochs with early-stopping patience.
 
 ## 4. Part IV — Iterative Model Improvement Cycle
 
