@@ -1,0 +1,46 @@
+{
+  "run": "baseline_yolo11n_640",
+  "model": "yolo11n.pt",
+  "settings": {
+    "imgsz": 640,
+    "epochs": 50,
+    "batch": 16,
+    "optimizer": "SGD",
+    "lr0": 0.01,
+    "cos_lr": false,
+    "mosaic": 1.0,
+    "mixup": 0.0,
+    "close_mosaic": 10,
+    "weight_decay": 0.0005,
+    "seed": 42
+  },
+  "train_hours": 3.059,
+  "best_epoch": 50,
+  "best": {
+    "mAP@0.50": 0.3234,
+    "mAP@0.50:0.95": 0.1807,
+    "Precision": 0.44,
+    "Recall": 0.3336
+  },
+  "final": {
+    "mAP@0.50": 0.3234,
+    "mAP@0.50:0.95": 0.1807,
+    "Precision": 0.44,
+    "Recall": 0.3336
+  },
+  "diagnosis": {
+    "epochs_run": 50,
+    "val_total_loss_min_epoch": 50,
+    "val_total_loss_rise_from_min": 0.0,
+    "final_train_total_loss": 3.2601,
+    "final_val_total_loss": 3.412,
+    "final_gap_val_minus_train": 0.1519,
+    "mAP50_95_gain_last_20pct": 0.0059,
+    "train_loss_drop_last_20pct": 0.0354,
+    "close_mosaic_epoch": 40,
+    "findings": [
+      "not converged: mAP50-95 still rose 0.59 pts over the last 10 epochs (more epochs likely help)"
+    ],
+    "caveat": "train losses are measured on augmented (mosaic) batches and val losses on clean images, so the absolute gap is biased; trends (val rising vs train falling) are what diagnose fitting."
+  }
+}
