@@ -7,20 +7,34 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.ipynb_checkpoints/
 
-# Large binary and generated artifacts
+# Secrets and local environment files
+.env
+.env.*
+*.key
+
+# Raw dataset, ground-truth caches and Ultralytics label caches (reproducible via scripts/download_resources.py)
 data/
+
+# Model weights and exports
 weights/
-runs/
 *.pt
 *.pth
 *.onnx
 *.engine
+
+# Internal development artifacts (regenerable; not part of the deliverable)
+# - runs/: Ultralytics checkpoints, per-run training logs (runs/_logs), queue logs,
+#   cached predictions (runs/<run>/preds) and challenge submission exports (runs/<run>/submission)
+# The curated results (metrics, curves, COCO evaluations, panels, bootstrap CIs) live in results/.
+runs/
+*.log
 *.zip
 *.tar.gz
 
-# Course handout PDF (avoid redistributing copyrighted course material)
-*.pdf
+# Local course handout PDF (copyrighted course material)
+CMPE*Project 1*.pdf
 
 # OS and IDE files
 .DS_Store
