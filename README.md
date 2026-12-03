@@ -1,122 +1,334 @@
-# VisDrone2019-DET Object Detection & Comparative YOLO Study
+# Aerial Small-Object Detection on VisDrone: YOLO26, YOLO11 & YOLOv8
 
-**CMPE 401 Instructor-Defined Project 1** — Design, optimization, and comparative evaluation of modern YOLO architectures (**YOLO26**, **YOLO11**, and **YOLOv8**) on the **VisDrone2019-DET** aerial small-object benchmark.
+**CMPE 401 — Instructor-defined Project 1**
+
+A structured, reproducible study of modern YOLO detectors on **VisDrone2019-DET** (Task 1, object detection in
+drone images): a baseline (Part I), loss-curve and fitting analysis (Part II), controlled experiments (Part III),
+theory-driven improvement cycles (Part IV), and a multi-version comparison (Part V).
+
+**Headline result.** VisDrone is dominated by tiny objects: 60% of training boxes are under 32×32 px in the original
+frames, and the 640 px baseline finds only 20% of objects under 16 px. Our tiled inference (640 px slices at native
+resolution, 25% overlap, plus a full-frame pass) raises the YOLO26n baseline from **COCO AP 0.173 to 0.226** on val,
+and AP on small objects from 0.092 to 0.147, with no retraining. Under the official VisDrone protocol the gain is
+**+0.055 AP, 95% CI [+0.050, +0.060]** (paired image-level bootstrap, 1,000 replicates). Every number below is
+measured on `val`; `test-dev` stays untouched until the final models are chosen.
 
 ## Repository Layout
 
 ```text
 .
 ├── configs/
-│   ├── visdrone.yaml         # Ultralytics dataset configuration (local data/VisDrone)
-│   └── experiments.yaml      # Declarative matrix for Parts I–V experiments
-├── docs/
-│   ├── README.md             # Documentation index
-│   ├── project_brief.md      # Course requirements & dataset specification
-│   ├── architecture_and_pipeline.md
-│   └── experiment_plan.md    # Ablations, improvement cycles, & verification plan
-├── results/                  # Tracked summary JSON/CSV metrics and report plots
+│   ├── visdrone.yaml          # Ultralytics dataset configuration (local data/VisDrone)
+│   ├── experiments.yaml       # Every experiment: defaults, base chains, overrides (Parts I-V)
+│   └── queue.yaml             # Training order for the unattended queue
+├── docs/                      # Brief, architecture & pipeline, experiment plan
+├── results/
+│   ├── <run>/                 # Per run: loss/metric curves, summary + diagnosis, val metrics, COCO evals
+│   ├── qualitative/           # Side-by-side TP/FP/missed panels and error breakdowns
+│   ├── bootstrap/             # Paired bootstrap confidence intervals
+│   ├── experiments_table.md   # Running table of finished runs
+│   └── dataset_audit.json     # Label integrity, class balance, scale, density, occlusion
 ├── scripts/
-│   ├── download_resources.py # Pulls VisDrone2019-DET splits & YOLO weights
-│   ├── audit_dataset.py      # Validates labels & computes scale/class/density stats
-│   ├── train.py              # Trains a named experiment from configs/experiments.yaml
-│   ├── analyze_runs.py       # Train-vs-val loss curves, metric curves, fitting diagnosis, tables
-│   ├── evaluate.py           # val / test-dev metrics, per-class AP, size, speed, confusion matrix
-│   ├── run_queue.py          # unattended, GPU-aware training queue (configs/queue.yaml)
-│   ├── predict_eval.py       # full / tiled+WBF / TTA / NMS-free inference, COCO scoring, challenge export
-│   ├── qualitative.py        # side-by-side TP/FP/missed panels and error breakdown
-│   └── bootstrap_ci.py       # paired image-level bootstrap CIs for AP and AP differences
-├── src/visdrone_yolo/        # Shared paths + experiment resolution (defaults, `base` chains, overrides)
-├── data/                     # (gitignored) VisDrone images, YOLO labels, raw annotations
-├── weights/                  # (gitignored) Pretrained YOLO checkpoints
-├── runs/                     # (gitignored) Ultralytics training checkpoints & logs
-└── pyproject.toml            # uv project manifest (Python 3.12 + PyTorch CUDA 12.8)
+│   ├── download_resources.py  # VisDrone splits (YOLO labels + raw annotations) and YOLO weights
+│   ├── audit_dataset.py       # Dataset integrity and statistics
+│   ├── train.py               # Train a named experiment
+│   ├── run_queue.py           # Unattended, resource-aware training queue
+│   ├── analyze_runs.py        # Train-vs-val loss curves, fitting diagnosis, comparison tables
+│   ├── evaluate.py            # Ultralytics val/test-dev metrics, per-class AP, size, speed, confusion matrix
+│   ├── predict_eval.py        # Full / tiled / TTA / NMS-free inference, COCO scoring, challenge export
+│   ├── qualitative.py         # Comparison panels; recall by size, occlusion, density, class; FP causes
+│   └── bootstrap_ci.py        # Paired image-level bootstrap CIs for AP and AP differences
+├── src/visdrone_yolo/         # Paths, experiment resolution, COCO evaluation, tiled inference
+├── pyproject.toml             # uv project (Python 3.12, PyTorch CUDA 12.8, Ultralytics)
+└── README.md
 ```
 
-## Hardware Target
+## Quickstart Setup
 
-- **GPU:** NVIDIA GeForce RTX 4060 Laptop GPU (8 GB VRAM)
-- **CPU:** Intel Core i7-12650H (16 logical processors)
-- **RAM:** 16 GB
-
-## Setup
-
-### 1. Create the CUDA Python Environment (`uv`)
+### 1. Environment (Python 3.12 + CUDA)
 
 ```powershell
 uv sync
 ```
 
-Verify CUDA availability:
-
 ```powershell
-.venv\Scripts\python.exe -c "import torch, ultralytics; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0), ultralytics.__version__)"
+.venv\Scripts\python.exe -c "import torch, ultralytics; print(torch.__version__, torch.cuda.is_available(), ultralytics.__version__)"
 ```
 
-### 2. Pull Datasets & Pretrained Weights
+Tested on an NVIDIA GeForce RTX 4060 Laptop GPU (8 GB), i7-12650H, 16 GB RAM, `torch 2.11.0+cu128`,
+`ultralytics 8.4.224`.
+
+### 2. Data, weights and audit
 
 ```powershell
 .venv\Scripts\python.exe scripts/download_resources.py
 ```
 
-This downloads all four **VisDrone2019-DET** splits (`train`, `val`, `test-dev`, and `test-challenge`) into `data/VisDrone/`, preserves original annotations under `data/VisDrone/raw_annotations/` for occlusion/truncation analysis, converts labeled splits to YOLO format, and downloads starter checkpoints (`yolo26n.pt`, `yolo26s.pt`, `yolo26m.pt`, `yolo11n.pt`, `yolo11s.pt`, `yolov8n.pt`) into `weights/`.
-
-### 3. Audit Dataset Integrity & Statistics
-
 ```powershell
 .venv\Scripts\python.exe scripts/audit_dataset.py
 ```
 
-Outputs a full integrity and distribution report to `results/dataset_audit.json`.
+All four splits go to `data/VisDrone/`. Labelled splits are converted to YOLO format, and the raw annotations
+(occlusion, truncation, ignored regions) are kept for the official-protocol evaluation.
 
-### 4. Train, Analyze, Evaluate
+### 3. Train and evaluate
 
 ```powershell
-.venv\Scripts\python.exe scripts/train.py --list                          # all experiment names
-.venv\Scripts\python.exe scripts/train.py baseline_yolo26n_640 --dry-run  # print resolved settings
-.venv\Scripts\python.exe scripts/train.py baseline_yolo26n_640 --smoke    # 1 epoch on 5% of train (pipeline check)
-.venv\Scripts\python.exe scripts/train.py baseline_yolo26n_640            # full run -> runs/baseline_yolo26n_640/
-.venv\Scripts\python.exe scripts/train.py baseline_yolo26n_640 --resume   # continue an interrupted run
+.venv\Scripts\python.exe scripts/run_queue.py --plan
 ```
 
 ```powershell
-.venv\Scripts\python.exe scripts/analyze_runs.py baseline_yolo26n_640 baseline_yolo11n_640 --table results/part1_baselines.md
-.venv\Scripts\python.exe scripts/evaluate.py baseline_yolo26n_640 --split val
+.venv\Scripts\python.exe scripts/run_queue.py
 ```
 
-`analyze_runs.py` writes `results/<run>/loss_curves.png`, `metric_curves.png` and `summary.json` (best/final metrics plus an automatic convergence / over- / underfitting diagnosis). `evaluate.py` writes `results/<run>/eval_<split>.json` and the normalized confusion matrix. Select models on `val`; run `--split test` (test-dev) only on final models.
-
-> Train one experiment at a time and only when the GPU is otherwise idle: with 8 GB VRAM, a second CUDA job pushes training into shared system memory and slows it by more than an order of magnitude.
-
-### 5. Inference Modes, Small-Object Metrics, and Qualitative Review
+The queue trains [`configs/queue.yaml`](configs/queue.yaml) in order and is safe to stop and restart. It waits
+until other jobs leave room (under 2 GB of VRAM in use and at least 2 GB of free RAM). If another job exhausts
+both mid-run, it stops training and later resumes from the last finished epoch. Every finished run gets its
+loss analysis, Ultralytics val metrics, and full-image and tiled COCO evaluation. Experiments with identical
+settings train once ([`results/run_aliases.json`](results/run_aliases.json)). Individual steps:
 
 ```powershell
-.venv\Scripts\python.exe scripts/predict_eval.py baseline_yolo26n_640 --split val                        # full image
-.venv\Scripts\python.exe scripts/predict_eval.py baseline_yolo26n_640 --split val --nms-free             # YOLO26 one-to-one head
-.venv\Scripts\python.exe scripts/predict_eval.py baseline_yolo26n_640 --split val --tiled 640 --merge wbf
-.venv\Scripts\python.exe scripts/qualitative.py --name nms_vs_tiled --preds baseline_yolo26n_640:full baseline_yolo26n_640:tiled640_o25_nms
+.venv\Scripts\python.exe scripts/train.py baseline_yolo26n_640
 ```
 
-`predict_eval.py` scores any inference mode COCO-style (AP, AP50/75, AP by object size, per-class AP) under two protocols: all boxes, and the official VisDrone one that drops boxes lying mostly inside annotated ignored regions. Use `--device cpu` while the GPU is training. `--export` writes the challenge-format `.txt` files plus a zip. `qualitative.py` reads the saved predictions and writes `results/qualitative/<name>/`: comparison panels (true positives, false positives, missed objects, with a zoom on the densest window) and `breakdown.md`, which reports recall by object size, occlusion and class, and false positives split into class confusion, localisation, duplicate and background.
+```powershell
+.venv\Scripts\python.exe scripts/predict_eval.py baseline_yolo26n_640 --split val --nms-free --tiled 640
+```
 
-Is a difference real? `bootstrap_ci.py` resamples images (1,000 paired replicates) and reports 95% intervals for AP, AP50 and AP_small, plus the difference from a reference set:
+```powershell
+.venv\Scripts\python.exe scripts/qualitative.py --name full_vs_tiled --preds baseline_yolo26n_640:full_nmsfree_nms70 baseline_yolo26n_640:tiled640_o25_nms_nmsfree
+```
 
 ```powershell
 .venv\Scripts\python.exe scripts/bootstrap_ci.py --name full_vs_tiled --preds baseline_yolo26n_640:full_nmsfree_nms70 baseline_yolo26n_640:tiled640_o25_nms_nmsfree
 ```
 
-### 6. Unattended Queue
+## Project Checklist
 
-```powershell
-.venv\Scripts\python.exe scripts/run_queue.py --plan   # what will train / is done / is aliased
-.venv\Scripts\python.exe scripts/run_queue.py          # run it (stop and restart any time)
-```
+- [x] Data pipeline: download, YOLO conversion, raw annotations kept, integrity audit (0 invalid rows)
+- [x] **Part I:** YOLO26n baseline (+ YOLO11n reference baseline), 50 epochs at 640 px
+- [x] **Part II:** Train-vs-val loss analysis and fitting diagnosis for both baselines
+- [x] **Part III, round 1:** Controlled inference-time experiments on YOLO26n (NMS vs. NMS-free head vs. hybrid)
+- [ ] **Part III, round 2:** Training ablations (model scale, resolution, augmentation, optimizer, LR schedule, epochs) — queued
+- [x] **Part IV, cycle 1:** Tiled (slicing-aided) inference, with bootstrap confidence intervals
+- [ ] **Part IV, cycles 2–3:** Regularization and a stride-4 P2 head — queued
+- [ ] **Part V:** YOLO26n vs. YOLO11n done; YOLOv8n training (epoch 11 of 50); `s`-scale models queued
+- [ ] **Competition:** `test-challenge` submission (VisDrone-format export implemented in `predict_eval.py --export`)
 
-[`configs/queue.yaml`](configs/queue.yaml) lists the experiments in priority order. Before each run the queue waits until other jobs leave room: under 2 GB of VRAM in use and at least 2 GB of free RAM. During a run, a watchdog stops training if VRAM and RAM both stay nearly exhausted for 10 minutes, then resumes it from the last finished epoch once there is room again, so other projects on the same laptop take priority instead of both jobs stalling in swap. Interrupted runs resume from `last.pt`. Each finished run gets the Part I/II analysis, val metrics, and full-image and tiled COCO evaluation, and `results/experiments_table.md` is rebuilt. Experiments with identical resolved settings train once; `results/run_aliases.json` maps the duplicates (e.g. `cmp_yolo26n_640 -> baseline_yolo26n_640`). Progress is logged to `runs/queue.log` and each run's output to `runs/_logs/<name>.log`. A run that fails before its first checkpoint is parked with `runs/<name>/.failed`; delete that file to retry it.
+---
+
+## Dataset
+
+VisDrone2019-DET, 10 classes. Raw categories 0 (ignored region) and 11 (others) and `score = 0` boxes are
+excluded from the labels; ignored regions are kept for evaluation. Full audit:
+[`results/dataset_audit.json`](results/dataset_audit.json).
+
+| Split | Images | Boxes | Objects/img (mean / max) | < 32² px | < 16² px |
+| :--- | ---: | ---: | :---: | :---: | :---: |
+| train | 6,471 | 343,204 | 53.0 / 902 | 60.5% | 26.0% |
+| val | 548 | 38,759 | 70.7 / 317 | 68.6% | 30.8% |
+| test-dev | 1,610 | 75,102 | 46.6 / 461 | 67.7% | 36.4% |
+| test-challenge | 1,580 | (unlabelled) | — | — | — |
+
+Class balance is extreme: `car` is 42% of training boxes, `awning-tricycle` 0.9%.
+
+---
+
+## Part I — Baseline Model
+
+YOLO26n (COCO-pretrained), 640 px, 50 epochs, batch 16, SGD `lr0=0.01`, seed 42, default Ultralytics augmentation
+(mosaic off for the last 10 epochs). YOLO11n uses the identical recipe as a reference.
+
+| Model | Params | GFLOPs | Train time | Precision | Recall | mAP50 | mAP50-95 | COCO AP | AP small |
+| :--- | ---: | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **YOLO26n** | 2.54 M | 6.1 | 3.66 h | 0.430 | 0.336 | 0.321 | 0.176 | 0.171 | 0.091 |
+| YOLO11n | 2.61 M | 6.6 | 3.06 h | 0.441 | 0.335 | 0.324 | 0.181 | 0.166 | 0.081 |
+
+*Precision to mAP50-95: Ultralytics `val` (best checkpoint). COCO AP / AP small: our COCO-style evaluator
+(`faster-coco-eval`, max 1,000 detections, AP small = objects under 32² px), with YOLO26n on its NMS-free head.
+The two scorers interpolate precision differently, so compare within a column.*
+
+Per-class AP50-95 (YOLO26n, val): car 0.480 · bus 0.270 · van 0.238 · truck 0.177 · pedestrian 0.148 ·
+motor 0.146 · tricycle 0.107 · people 0.091 · awning-tricycle 0.070 · bicycle 0.032. The weakest classes are the
+smallest (people, bicycle) and the rarest (awning-tricycle, tricycle).
+
+- Curves: [loss](results/baseline_yolo26n_640/loss_curves.png) · [metrics](results/baseline_yolo26n_640/metric_curves.png) · [confusion matrix](results/baseline_yolo26n_640/eval_val_confusion_matrix_normalized.png) · Metrics: [`eval_val.json`](results/baseline_yolo26n_640/eval_val.json), [`summary.json`](results/baseline_yolo26n_640/summary.json)
+
+---
+
+## Part II — Loss Curve and Fitting Analysis
+
+![YOLO26n train vs val loss](results/baseline_yolo26n_640/loss_curves.png)
+
+**Convergence.** All loss components fall smoothly. Total training loss goes from 5.33 to 3.35 and validation
+loss from 4.52 to 3.47. mAP50-95 climbs quickly and then flattens (0.134 at epoch 10, 0.166 at 30, 0.175 at 50).
+
+**The mosaic step.** Training loss sits *above* validation loss for the first 40 epochs and drops below it when
+mosaic augmentation switches off (dotted line). Training batches are 4-image mosaics with random scaling, so they
+are harder than the clean validation images. Training and validation losses are therefore not directly
+comparable, and the absolute gap is biased. What diagnoses fitting is the trend.
+
+**Overfitting: none.** Validation loss reaches its minimum in the *final* epoch for both baselines and never
+rises, and the train/val gap after epoch 40 stays small (0.12 for YOLO26n, 0.15 for YOLO11n). This follows from
+**dataset size relative to model capacity**: 6,471 images is modest, but they hold 343,204 labelled instances,
+about 135 for every thousand parameters of a 2.5 M-parameter `n` model. Strong augmentation further enlarges the
+effective dataset, and a nano model cannot memorise that much instance-level variety in 50 epochs.
+
+**Underfitting: yes, from resolution and capacity.** Both models plateau at a low level (mAP50-95 0.18), recall
+is 0.34, and recall falls steeply with object size: **0.87 for objects over 96 px, 0.20 for objects under 16 px**
+(official protocol, best-F1 operating point). The cause is input resolution. VisDrone frames are 1,360–2,000 px
+wide, so at 640 px a 16 px pedestrian shrinks to 5–7 px, smaller than one cell of the stride-8 P3 feature map.
+The rare classes add a second, data-limited form of underfitting: `awning-tricycle` (0.9% of boxes) scores 0.07
+AP. YOLO11n's mAP was still rising at epoch 50 (+0.006 over the last 10 epochs), so it is also slightly short of
+convergence. These diagnoses motivate the Part III axes (model scale, input resolution) and the Part IV cycles
+(tiling, a P2 head).
+
+---
+
+## Part III — Structured Experimental Design
+
+### Round 1 (complete): post-processing for YOLO26n's dual head
+
+**Setting.** YOLO26 has two detection heads: an NMS-free one-to-one head and a one-to-many head that needs NMS.
+In Ultralytics 8.4 the default (`nms=None`) runs the NMS path; `nms=False` selects the NMS-free head. Only the
+post-processing changes; the weights (YOLO26n baseline) and data (all 548 val images) are fixed.
+
+| Variant | COCO AP | AP50 | AP small | AR@1000 | ΔAP vs NMS [95% CI] | Best-F1 | Duplicate FPs |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | ---: |
+| One-to-many head + NMS (Ultralytics default) | 0.158 | 0.288 | 0.080 | 0.241 | — | **0.538** | **246** |
+| NMS-free one-to-one head | 0.171 | 0.313 | 0.091 | **0.368** | +0.014 [+0.011, +0.017] | 0.517 | 2,244 |
+| NMS-free head + class-wise NMS at IoU 0.7 | **0.173** | **0.322** | **0.092** | 0.355 | +0.016 [+0.013, +0.019] | 0.529 | 1,031 |
+
+**Analysis.** The NMS-free head ranks detections better across all confidence levels: AP rises by +0.014 and
+recall at 1,000 detections by +0.13, because NMS suppresses true neighbours in crowds. At a single deployment
+threshold the ranking flips. The one-to-one head leaves duplicate boxes in crowded scenes (9× more than NMS) and
+sometimes covers two adjacent objects with one box (see the bus/truck panel below), so plain NMS has the best
+F1. Its recall in dense frames (over 100 objects) is *not* higher than the NMS path (0.398 vs 0.412), contrary
+to the intuition that an NMS-free head is the answer to crowds. A light NMS on top of the NMS-free head keeps the
+AP gain and halves the duplicates. **Conclusion:** for COCO-style AP (the competition metric) use the NMS-free
+head with light NMS; for a fixed-threshold deployment, the default NMS path is slightly better.
+
+### Round 2 (queued): training ablations
+
+One variable per comparison, everything else fixed ([`configs/experiments.yaml`](configs/experiments.yaml)):
+
+| Axis | Settings | Status |
+| :--- | :--- | :--- |
+| Model scale | YOLO26 n / s / m at 640 | n done; s, m queued |
+| Input resolution | YOLO26s at 640 / 960 / 1280 | queued |
+| Augmentation | mosaic + MixUp 0.15 vs. default vs. reduced mosaic (YOLO26s, 960) | queued |
+| Optimizer | SGD vs. MuSGD (YOLO26n, 640) | queued |
+| LR schedule / horizon | cosine vs. linear, `lr0` 0.01 vs. 0.005, 50 vs. 100 epochs | queued |
+
+**Design corrections found while building the matrix** (each would have silently invalidated an experiment):
+Ultralytics `copy_paste` only pastes instance *segments*, so on box-only VisDrone labels it is a no-op (replaced
+by MixUp). `optimizer=auto` ignores `lr0` and switches between AdamW (`lr=0.000714`) and MuSGD by iteration
+count, which would have confounded the LR and epoch ablations (every run now pins SGD). The default
+`max_det=300` caps recall on images with up to 461 objects (raised to 1,000).
+
+---
+
+## Part IV — Iterative Model Improvement
+
+### Cycle 1 (complete): slicing-aided tiled inference
+
+**Baseline.** YOLO26n at 640 px, NMS-free head + NMS@0.7 (the best full-image mode from Part III): COCO AP 0.173.
+
+**Experimental settings.** Same weights, same 548 val images, official ignored-region protocol for the CIs.
+
+**Controlled modification.** Instead of downscaling a 1,360–2,000 px frame to 640 px, cut it into 640×640 tiles
+at native resolution with 25% overlap, predict all tiles in one batch, and add one full-frame pass so large
+objects that span tiles are still found whole. Tile boxes touching an interior tile border are dropped: the
+overlap guarantees that the object appears whole in a neighbouring tile, while the clipped fragment would
+survive IoU-based merging as a false positive. Boxes are merged per class with NMS.
+
+**Evaluation.**
+
+| Inference | COCO AP | AP50 | AP small | AP medium | AP large | Best-F1 | ms/img (YOLO11n, GPU) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | ---: |
+| Full image, 640 px | 0.173 | 0.322 | 0.092 | 0.262 | **0.433** | 0.529 | 75 |
+| **Tiled 640 + full pass** | **0.226** | **0.402** | **0.147** | **0.315** | 0.418 | **0.598** | 158 |
+| Δ [95% CI] (official protocol) | +0.055 [+0.050, +0.060] | +0.084 [+0.076, +0.091] | +0.060 [+0.055, +0.068] | | | | |
+
+Recall at each mode's best-F1 operating point:
+
+| Group | Full image | Tiled | Gain |
+| :--- | :---: | :---: | :---: |
+| Objects < 16 px | 0.196 | 0.319 | +0.123 |
+| Objects 16–32 px | 0.440 | 0.526 | +0.086 |
+| Objects 32–96 px | 0.702 | 0.748 | +0.046 |
+| Objects ≥ 96 px | 0.865 | 0.870 | +0.005 |
+| Dense frames (> 100 objects) | 0.402 | 0.493 | +0.091 |
+| Sparse frames (< 30 objects) | 0.586 | 0.628 | +0.042 |
+| Heavy occlusion | 0.226 | 0.276 | +0.050 |
+
+**Analysis.** The gain is exactly where Part II located the deficit. It grows as objects get smaller and as
+scenes get denser, and it vanishes for large objects (AP large drops slightly, because tiles cut large objects
+and only the full-frame pass sees them whole). Precision also improves (0.636 → 0.676 at the best-F1 point), so
+the extra recall is not bought with false positives. On the first 100 images we also compared merge methods:
+Weighted Boxes Fusion scored 0.214 AP against 0.229 for NMS, because averaging boxes from views at different
+scales blurs their coordinates and costs AP at strict IoU thresholds. YOLO11n gains the same amount
+(0.166 → 0.228), so the effect is a property of the data, not of one architecture.
+
+**Conclusion.** Adopted. Tiling roughly doubles inference cost (75 → 158 ms per image on the RTX 4060) for
++0.055 AP. The natural next step is to train at a scale matched to the tiles, which cycle 2 (a stride-4 P2 head)
+and the resolution ablation address.
+
+![Full image vs tiled, densest val frame](results/qualitative/yolo26n_full_vs_tiled/panels/0000295_02400_d_0000033.jpg)
+
+*Blue: true positive, orange: false positive, aqua: missed object, grey: ignored region. The lower row zooms on
+the densest 400×400 px window.*
+
+### Cycles 2–3 (queued)
+
+- **Regularization and overfitting control** (`iter_1_regularization_control`): weight decay, MixUp, longer
+  warm-up and mosaic schedule. Part II found no overfitting at `n` scale, so this cycle is re-targeted at the `s`
+  model once its curves are in.
+- **Stride-4 P2 head** (`iter_2_p2_small_object_head`): Ultralytics' `yolo26s-p2.yaml` at 960 px. Only the
+  backbone transfers from pretrained weights (360 of 902 tensors); the re-indexed neck and heads train from
+  scratch.
+
+---
+
+## Part V — Multi-Version YOLO Comparison
+
+| Model | Params | GFLOPs | Checkpoint | Train time | mAP50-95 (Ultralytics) | COCO AP, full | COCO AP, tiled | AP small, tiled | Converged? |
+| :--- | ---: | ---: | ---: | ---: | :---: | :---: | :---: | :---: | :--- |
+| YOLO26n | 2.54 M | 6.1 | 5.2 MB | 3.66 h | 0.176 | **0.171** | 0.226 | 0.147 | yes (best epoch 48) |
+| YOLO11n | 2.61 M | 6.6 | 5.2 MB | 3.06 h | **0.181** | 0.166 | **0.228** | **0.150** | still rising at epoch 50 |
+| YOLOv8n | — | — | — | — | — | — | — | — | training (epoch 11 of 50) |
+
+At nano scale, YOLO26n and YOLO11n are within 0.005 AP of each other, and which one leads depends on the metric:
+YOLO26n's NMS-free head wins under full-image COCO AP, YOLO11n wins on the Ultralytics metric and under tiling.
+The difference is far smaller than the effect of tiling (+0.06 for both). YOLO26n is 8% cheaper in GFLOPs.
+Normalized confusion matrices: [YOLO26n](results/baseline_yolo26n_640/eval_val_confusion_matrix_normalized.png) ·
+[YOLO11n](results/baseline_yolo11n_640/eval_val_confusion_matrix_normalized.png). In YOLO26n's matrix (confidence
+0.25), `car` absorbs the other vehicles: 55% of vans are labelled `car` (only 28% `van`), as are 30% of trucks and 32%
+of awning-tricycles. 20% of `people` are labelled `pedestrian` and 23% of bicycles `motor`. The largest single error
+is missing objects altogether: 36–42% of pedestrians, people and bicycles go undetected. A like-for-like GPU latency benchmark and
+the `s`-scale comparison will be added when YOLOv8n and the `s` models finish.
+
+---
+
+## Statistical Verification
+
+- **Bootstrap CIs** ([`results/bootstrap/`](results/bootstrap)): `bootstrap_ci.py` resamples the 548 val images
+  1,000 times. All sets are scored on the same resamples (paired), so differences are tested with
+  image-to-image variation removed. Each replicate reweights pre-matched detections instead of re-matching,
+  which makes 1,000 replicates take minutes.
+- **The matcher is checked against the reference tool:** our COCO-style matcher reproduces `faster-coco-eval`
+  to four decimal places (AP 0.1605 / 0.1742, AP small 0.0825 vs 0.0826).
+- **Evaluator self-test:** feeding the ground truth back as predictions scores AP = 1.0 in every size bucket,
+  and the evaluator rebuilds exactly the 38,759 val boxes counted by the dataset audit.
+- **Official protocol:** every headline number is also reported with VisDrone's ignored-region rule (boxes
+  lying mostly inside annotated ignored regions are dropped, not scored as false positives). It shifts AP by
+  +0.002 to +0.005 and changes no conclusion.
+
+---
 
 ## Documentation
 
-See [docs/README.md](docs/README.md) for the complete documentation index:
-
-- [Project Brief](docs/project_brief.md)
-- [Architecture & Pipeline](docs/architecture_and_pipeline.md)
-- [Experiment Plan](docs/experiment_plan.md)
+See [`docs/README.md`](docs/README.md):
+- [`docs/project_brief.md`](docs/project_brief.md): course requirements and dataset specification
+- [`docs/architecture_and_pipeline.md`](docs/architecture_and_pipeline.md): pipeline, compute budget, YOLO26 vs YOLO11 vs YOLOv8, measured NMS-free findings
+- [`docs/experiment_plan.md`](docs/experiment_plan.md): Parts I–V protocol, improvement cycles and verification track

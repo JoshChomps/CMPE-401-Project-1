@@ -2,7 +2,7 @@
 # Source: https://github.com/VisDrone/VisDrone-Dataset
 # Note: images/test-challenge holds the unannotated competition split (1,580 images).
 
-path: C:/Users/canad/OneDrive/Desktop/401/Instructor Defined Project 1/data/VisDrone
+path: data/VisDrone  # relative to the repository root (all scripts run from there)
 train: images/train
 val: images/val
 test: images/test

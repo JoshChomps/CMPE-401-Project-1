@@ -27,3 +27,6 @@ runs/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local agent settings
+.claude/
