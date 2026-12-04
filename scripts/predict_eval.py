@@ -6,6 +6,9 @@
     python scripts/predict_eval.py res_yolo26s_960 --split val --tiled 640 --merge wbf    # tiled + box fusion
     python scripts/predict_eval.py res_yolo26s_960 --split test-challenge --tiled 640 --export
 
+NMS runs multi-label, exactly as Ultralytics' validator does (a box is kept once per class above --conf), so AP
+matches Ultralytics' mAP50-95; --single-label gives the predictor's deployment behaviour (tag suffix _single).
+
 Writes runs/<run>/preds/<split>_<tag>.json (raw predictions, reused by scripts/qualitative.py) and, for labelled
 splits, results/<run>/coco_<split>_<tag>.json with both protocols (all boxes / official ignored regions).
 --export also writes VisDrone-format .txt files (x,y,w,h,score,category+1,-1,-1) zipped for submission.
@@ -22,7 +25,9 @@ import yaml
 from tqdm import tqdm
 
 from visdrone_yolo.evaluation import coco_evaluate, image_paths, load_ground_truth
-from visdrone_yolo.inference import Detections, _from_result, nms_merge, predict_kwargs, predict_tiled, wbf_merge
+from visdrone_yolo.inference import (
+    _from_result, nms_merge, predict_kwargs, predict_tiled, set_multi_label_nms, wbf_merge,
+)
 from visdrone_yolo.paths import RESULTS_DIR, RUNS_DIR
 
 
@@ -45,6 +50,7 @@ def main() -> None:
     p.add_argument("--device", default="0", help="CUDA index or cpu")
     p.add_argument("--limit", type=int, help="Only the first N images (quick checks)")
     p.add_argument("--export", action="store_true", help="Write VisDrone submission .txt files + zip")
+    p.add_argument("--single-label", action="store_true", help="Predictor-style NMS: one class per box (deployment)")
     args = p.parse_args()
 
     import cv2
@@ -54,9 +60,11 @@ def main() -> None:
     imgsz = args.imgsz or int(yaml.safe_load((run_dir / "args.yaml").read_text(encoding="utf-8"))["imgsz"])
     model = YOLO(str(run_dir / "weights" / args.weights))
     kw = {**predict_kwargs(imgsz, args.conf, args.max_det, args.nms_free, args.tta, args.half), "device": args.device}
+    set_multi_label_nms(not args.single_label)
 
     tag = "full" if not args.tiled else f"tiled{args.tiled}_o{int(args.overlap * 100)}_{args.merge}"
     tag += "_nmsfree" if args.nms_free else ""
+    tag += "_single" if args.single_label else ""
     tag += "_tta" if args.tta else ""
     tag += "_nofull" if args.tiled and args.no_full_pass else ""
     tag += f"_{imgsz}" if args.imgsz else ""

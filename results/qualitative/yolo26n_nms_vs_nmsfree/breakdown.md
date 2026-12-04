@@ -1,6 +1,6 @@
 Operating point: confidence best (best = each set's F1-optimal threshold), IoU >= 0.5, ignored regions removed.
 
-| Metric | baseline_yolo26n_640:full | baseline_yolo26n_640:full_nmsfree | baseline_yolo26n_640:full_nmsfree_nms70 |
+| Metric | baseline_yolo26n_640:full_single | baseline_yolo26n_640:full_nmsfree | baseline_yolo26n_640:full_nmsfree_nms70 |
 |---|---|---|---|
 | conf | 0.1953 | 0.1756 | 0.1697 |
 | precision | 0.6515 | 0.6111 | 0.6362 |
@@ -12,7 +12,7 @@ Operating point: confidence best (best = each set's F1-optimal threshold), IoU >
 
 **Recall by group** (GT count in brackets)
 
-| Group | baseline_yolo26n_640:full | baseline_yolo26n_640:full_nmsfree | baseline_yolo26n_640:full_nmsfree_nms70 |
+| Group | baseline_yolo26n_640:full_single | baseline_yolo26n_640:full_nmsfree | baseline_yolo26n_640:full_nmsfree_nms70 |
 |---|---|---|---|
 | class: awning-tricycle (528) | 0.106 | 0.116 | 0.119 |
 | class: bicycle (1278) | 0.109 | 0.109 | 0.113 |
@@ -37,7 +37,7 @@ Operating point: confidence best (best = each set's F1-optimal threshold), IoU >
 
 **False positives by cause**
 
-| Cause | baseline_yolo26n_640:full | baseline_yolo26n_640:full_nmsfree | baseline_yolo26n_640:full_nmsfree_nms70 |
+| Cause | baseline_yolo26n_640:full_single | baseline_yolo26n_640:full_nmsfree | baseline_yolo26n_640:full_nmsfree_nms70 |
 |---|---|---|---|
 | background | 1786 | 1568 | 1614 |
 | class confusion | 3941 | 4019 | 4042 |

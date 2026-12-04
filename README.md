@@ -8,10 +8,11 @@ theory-driven improvement cycles (Part IV), and a multi-version comparison (Part
 
 **Headline result.** VisDrone is dominated by tiny objects: 60% of training boxes are under 32×32 px in the original
 frames, and the 640 px baseline finds only 20% of objects under 16 px. Our tiled inference (640 px slices at native
-resolution, 25% overlap, plus a full-frame pass) raises the YOLO26n baseline from **COCO AP 0.173 to 0.226** on val,
-and AP on small objects from 0.092 to 0.147, with no retraining. Under the official VisDrone protocol the gain is
-**+0.055 AP, 95% CI [+0.050, +0.060]** (paired image-level bootstrap, 1,000 replicates). Every number below is
-measured on `val`; `test-dev` stays untouched until the final models are chosen.
+resolution, 25% overlap, plus a full-frame pass) raises the YOLO26n baseline from **COCO AP 0.175 to 0.231** on val,
+and AP on small objects from 0.091 to 0.153, with no retraining. Under the official VisDrone protocol the gain is
+**+0.059 AP, 95% CI [+0.054, +0.064]** (paired image-level bootstrap, 1,000 replicates). Tiling and model scale add
+up: YOLO26s with tiling reaches **0.284**. Every number below is measured on `val`; `test-dev` stays untouched until
+the final models are chosen.
 
 ## Repository Layout
 
@@ -20,7 +21,8 @@ measured on `val`; `test-dev` stays untouched until the final models are chosen.
 ├── configs/
 │   ├── visdrone.yaml          # Ultralytics dataset configuration (local data/VisDrone)
 │   ├── experiments.yaml       # Every experiment: defaults, base chains, overrides (Parts I-V)
-│   └── queue.yaml             # Training order for the unattended queue
+│   └── queue.yaml             # Training order: local queue, plus the runs trained on Colab
+├── colab/train_on_colab.ipynb # Trains the Colab runs with checkpoints on Google Drive
 ├── docs/                      # Brief, architecture & pipeline, experiment plan
 ├── results/
 │   ├── <run>/                 # Per run: loss/metric curves, summary + diagnosis, val metrics, COCO evals
@@ -85,14 +87,20 @@ The queue trains [`configs/queue.yaml`](configs/queue.yaml) in order and is safe
 until other jobs leave room (under 2 GB of VRAM in use and at least 2 GB of free RAM). If another job exhausts
 both mid-run, it stops training and later resumes from the last finished epoch. Every finished run gets its
 loss analysis, Ultralytics val metrics, and full-image and tiled COCO evaluation. Experiments with identical
-settings train once ([`results/run_aliases.json`](results/run_aliases.json)). Individual steps:
+settings train once ([`results/run_aliases.json`](results/run_aliases.json)).
+
+The two most expensive runs (listed under `colab:` in the queue file) train on Google Colab with
+[`colab/train_on_colab.ipynb`](colab/train_on_colab.ipynb): same settings, checkpoints on Google Drive so a
+disconnect costs at most one epoch. Their run folders come back to `runs/` and are evaluated and timed locally,
+so every model is measured on the same machine. Training on a different GPU changes results about as much as a
+different seed (0.001 AP, Part III), far below the effects these runs measure. Individual steps:
 
 ```powershell
 .venv\Scripts\python.exe scripts/train.py baseline_yolo26n_640
 ```
 
 ```powershell
-.venv\Scripts\python.exe scripts/predict_eval.py baseline_yolo26n_640 --split val --nms-free --tiled 640
+.venv\Scripts\python.exe scripts/predict_eval.py baseline_yolo26n_640 --split val --tiled 640
 ```
 
 ```powershell
@@ -100,7 +108,7 @@ settings train once ([`results/run_aliases.json`](results/run_aliases.json)). In
 ```
 
 ```powershell
-.venv\Scripts\python.exe scripts/bootstrap_ci.py --name full_vs_tiled --preds baseline_yolo26n_640:full_nmsfree_nms70 baseline_yolo26n_640:tiled640_o25_nms_nmsfree
+.venv\Scripts\python.exe scripts/bootstrap_ci.py --name full_vs_tiled --preds baseline_yolo26n_640:full baseline_yolo26n_640:tiled640_o25_nms
 ```
 
 ## Project Checklist
@@ -108,12 +116,13 @@ settings train once ([`results/run_aliases.json`](results/run_aliases.json)). In
 - [x] Data pipeline: download, YOLO conversion, raw annotations kept, integrity audit (0 invalid rows)
 - [x] **Part I:** YOLO26n baseline (+ YOLO11n reference baseline), 50 epochs at 640 px
 - [x] **Part II:** Train-vs-val loss analysis and fitting diagnosis for both baselines
-- [x] **Part III, round 1:** Controlled inference-time experiments on YOLO26n (NMS vs. NMS-free head vs. hybrid)
-- [x] **Part III, round 2 (started):** Optimizer (SGD vs. MuSGD) done; model scale and resolution queued, plus a seed-noise control
+- [x] **Part III, round 1:** Controlled inference-time experiments on YOLO26n (NMS vs. NMS-free head, single- vs. multi-label NMS)
+- [x] **Part III, round 2 (in progress):** Seed-noise control, optimizer (SGD vs. MuSGD) and model scale n → s done; resolution (960 px) and scale `m` training on Colab
 - [x] **Part IV, cycle 1:** Tiled (slicing-aided) inference, with bootstrap confidence intervals
 - [ ] **Part IV, cycle 2:** Stride-4 P2 head vs. a matched control (same partial weight transfer) — queued
 - [x] **Part V:** YOLO26n vs. YOLO11n vs. YOLOv8n: accuracy with bootstrap CIs, GPU latency, size, confusion matrices
-- [ ] **Part V extension:** `s`-scale comparison (YOLO26s vs. YOLO11s) — queued
+- [x] **Part V extension:** `s`-scale comparison (YOLO26s vs. YOLO11s)
+- [x] **Pipeline audit:** labels, split overlap, training arguments, scoring (one evaluation bug found and fixed)
 - [ ] **Competition:** `test-challenge` submission (VisDrone-format export implemented in `predict_eval.py --export`)
 
 ---
@@ -142,12 +151,15 @@ YOLO26n (COCO-pretrained), 640 px, 50 epochs, batch 16, SGD `lr0=0.01`, seed 42,
 
 | Model | Params | GFLOPs | Train time | Precision | Recall | mAP50 | mAP50-95 | COCO AP | AP small |
 | :--- | ---: | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **YOLO26n** | 2.54 M | 6.1 | 3.66 h | 0.430 | 0.336 | 0.321 | 0.176 | 0.171 | 0.091 |
-| YOLO11n | 2.61 M | 6.6 | 3.06 h | 0.441 | 0.335 | 0.324 | 0.181 | 0.166 | 0.081 |
+| **YOLO26n** | 2.54 M | 6.1 | 3.66 h | 0.430 | 0.336 | 0.321 | 0.176 | 0.175 | 0.091 |
+| YOLO11n | 2.61 M | 6.6 | 3.06 h | 0.441 | 0.335 | 0.324 | 0.181 | 0.182 | 0.093 |
 
 *Precision to mAP50-95: Ultralytics `val` (best checkpoint). COCO AP / AP small: our COCO-style evaluator
-(`faster-coco-eval`, max 1,000 detections, AP small = objects under 32² px), with YOLO26n on its NMS-free head.
-The two scorers interpolate precision differently, so compare within a column.*
+(`faster-coco-eval`, max 1,000 detections, AP small = objects under 32² px) on predictions made with the
+validator's protocol (one-to-many head, multi-label NMS). Scoring Ultralytics' own saved predictions with it
+reproduces its mAP50-95 to 0.0001 ([Pipeline Audit](#pipeline-audit)); the remaining 0.001–0.002 gap between the
+two columns comes from `predict`-mode preprocessing. With this shared SGD recipe YOLO26n is 0.007 AP behind
+YOLO11n; Parts III and V show the gap closes with MuSGD.*
 
 Per-class AP50-95 (YOLO26n, val): car 0.480 · bus 0.270 · van 0.238 · truck 0.177 · pedestrian 0.148 ·
 motor 0.146 · tricycle 0.107 · people 0.091 · awning-tricycle 0.070 · bicycle 0.032. The weakest classes are the
@@ -191,34 +203,70 @@ convergence. These diagnoses motivate the Part III axes (model scale, input reso
 ### Round 1 (complete): post-processing for YOLO26n's dual head
 
 **Setting.** YOLO26 has two detection heads: an NMS-free one-to-one head and a one-to-many head that needs NMS.
-In Ultralytics 8.4 the default (`nms=None`) runs the NMS path; `nms=False` selects the NMS-free head. Only the
-post-processing changes; the weights (YOLO26n baseline) and data (all 548 val images) are fixed.
+In Ultralytics 8.4 the default (`nms=None`) runs the NMS path; `nms=False` selects the NMS-free head. NMS itself can
+keep one class per box (*single-label*, what Ultralytics' `predict` does) or every class whose score passes the
+threshold (*multi-label*, what its `val` does). Only post-processing changes; the weights (YOLO26n baseline) and
+data (all 548 val images) are fixed.
 
-| Variant | COCO AP | AP50 | AP small | AR@1000 | ΔAP vs NMS [95% CI] | Best-F1 | Duplicate FPs |
+| Variant | COCO AP | AP50 | AP small | AR@1000 | ΔAP vs. row 1 [95% CI] | Best-F1 | Duplicate FPs |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | ---: |
-| One-to-many head + NMS (Ultralytics default) | 0.158 | 0.288 | 0.080 | 0.241 | — | **0.538** | **246** |
-| NMS-free one-to-one head | 0.171 | 0.313 | 0.091 | **0.368** | +0.014 [+0.011, +0.017] | 0.517 | 2,244 |
-| NMS-free head + class-wise NMS at IoU 0.7 | **0.173** | **0.322** | **0.092** | 0.355 | +0.016 [+0.013, +0.019] | 0.529 | 1,031 |
+| One-to-many head + multi-label NMS (validator protocol) | **0.175** | **0.326** | 0.091 | 0.342 | — | — | — |
+| One-to-many head + single-label NMS (`predict` default) | 0.158 | 0.288 | 0.080 | 0.241 | −0.017 [−0.019, −0.016] | **0.538** | **246** |
+| NMS-free one-to-one head | 0.171 | 0.313 | 0.091 | **0.368** | −0.004 [−0.005, −0.001] | 0.517 | 2,244 |
+| NMS-free head + class-wise NMS at IoU 0.7 | 0.173 | 0.322 | **0.092** | 0.355 | −0.002 [−0.004, +0.001] | 0.529 | 1,031 |
 
-**Analysis.** The NMS-free head ranks detections better across all confidence levels: AP rises by +0.014 and
-recall at 1,000 detections by +0.13, because NMS suppresses true neighbours in crowds. At a single deployment
-threshold the ranking flips. The one-to-one head leaves duplicate boxes in crowded scenes (9× more than NMS) and
-sometimes covers two adjacent objects with one box (see the bus/truck panel below), so plain NMS has the best
-F1. Its recall in dense frames (over 100 objects) is *not* higher than the NMS path (0.398 vs 0.412), contrary
-to the intuition that an NMS-free head is the answer to crowds. A light NMS on top of the NMS-free head keeps the
-AP gain and halves the duplicates. **Conclusion:** for COCO-style AP (the competition metric) use the NMS-free
-head with light NMS; for a fixed-threshold deployment, the default NMS path is slightly better.
+*ΔAP: official protocol, paired bootstrap ([`yolo26n_nms_vs_nmsfree`](results/bootstrap/yolo26n_nms_vs_nmsfree.md)).
+Best-F1 and duplicates: at each variant's F1-optimal confidence, IoU ≥ 0.5
+([breakdown](results/qualitative/yolo26n_nms_vs_nmsfree/breakdown.md)). Multi-label NMS is an evaluation protocol,
+not a deployment mode, so it has no fixed-threshold entry.*
+
+**Analysis.**
+
+1. **The NMS protocol matters more than the head.** Multi-label NMS adds 0.017 AP over single-label on the same
+   boxes. VisDrone's classes are visually confusable (car/van, pedestrian/people, bicycle/motor). Multi-label NMS
+   keeps a low-scoring second class for an ambiguous box, so when the top class is wrong the right one is still in
+   the ranked list. AP integrates over all thresholds and these extra detections sit at the bottom of the ranking,
+   so they add recall (AR@1000 0.24 → 0.34) at almost no precision cost.
+2. **Under a matched protocol the NMS head is slightly better.** The first version of this experiment compared the
+   NMS-free head against single-label NMS and credited the head with +0.014 AP. But the NMS-free head takes its
+   top-k over all box × class scores, so it is multi-label by construction: that comparison measured the protocol,
+   not the head (see [Pipeline Audit](#pipeline-audit)). Matched, the NMS head leads by 0.004 AP (the interval
+   excludes zero), mostly at AP50, and the two tie on small objects. The same order holds on every YOLO26 model
+   trained since: YOLO26n seed 1 (0.174 vs. 0.171), YOLO26n with MuSGD (0.182 vs. 0.176) and YOLO26s (0.235 vs.
+   0.230). The NMS-free head reaches more objects (AR@1000 +0.026) but ranks them less well.
+3. **At a single deployment threshold, single-label NMS is best.** The one-to-one head leaves 9× more duplicate
+   boxes in crowded scenes and sometimes covers two adjacent objects with one box
+   ([panels](results/qualitative/yolo26n_nms_vs_nmsfree/panels)). Its recall in dense frames (over 100 objects) is
+   *not* higher than the NMS path (0.398 vs. 0.412), contrary to the intuition that an NMS-free head is the answer
+   to crowds. A light NMS on top of it halves the duplicates.
+
+**Conclusion.** Evaluate and submit with the one-to-many head and multi-label NMS, since the competition is scored
+by AP; deploy at a fixed threshold with single-label NMS. The NMS-free head's advantage is latency (post-processing
+0.5 ms instead of 1.6 ms, Part V), not accuracy.
 
 ### Round 2 (in progress): training ablations
 
-One variable per comparison, everything else fixed ([`configs/experiments.yaml`](configs/experiments.yaml)):
+One variable per comparison, everything else fixed ([`configs/experiments.yaml`](configs/experiments.yaml)). COCO AP
+on val, full image / tiled; Δ with 95% CI from the paired bootstrap (official protocol):
 
-| Axis | Settings | Status |
+| Axis | Settings | Result |
 | :--- | :--- | :--- |
-| Optimizer | SGD vs. MuSGD (YOLO26n, 640) | done: MuSGD 0.180 vs. 0.176 mAP50-95, COCO AP 0.176 vs. 0.171 (single seed; see noise control) |
-| Training noise | YOLO26n baseline, seed 42 vs. seed 1 | queued: the noise floor every single-seed difference is judged against |
-| Model scale | YOLO26 n / s / m at 640 | n done; s training; m queued |
-| Input resolution | YOLO26s at 640 / 960 | queued |
+| Training noise | YOLO26n, seed 42 vs. seed 1 | 0.175 / 0.231 vs. 0.174 / 0.229; ΔAP CI: bootstrap running |
+| Optimizer | SGD vs. MuSGD (YOLO26n, 640) | 0.175 / 0.231 vs. **0.182 / 0.237**; ΔAP +0.008 [+0.005, +0.011] / +0.006 [+0.002, +0.009] |
+| Model scale | YOLO26 n → s (640) | 0.175 / 0.231 → **0.235 / 0.284**; AP small 0.091 → 0.139 (full image); `m` training on Colab |
+| Input resolution | YOLO26s at 640 / 960 | 960 training on Colab |
+
+**Reading single-seed results.** A bootstrap interval covers image sampling, not training randomness: two runs that
+differ only in their seed can differ by more than the interval suggests. The seed-1 rerun measures that directly.
+It moved AP by 0.001 (full image) and 0.002 (tiled) and mAP50-95 by 0.001, so YOLO26n training is stable and
+MuSGD's +0.008 is several times the seed difference. One seed pair is a single draw, so we treat differences under
+about 0.003 AP as unresolved. MuSGD is also what `optimizer=auto` would pick for this schedule (over 10k
+iterations); pinning SGD for a uniform recipe costs YOLO26n 0.008 AP, which matters in Part V.
+
+**Scale.** n → s (3.9× the parameters, 3.7× the GFLOPs) is the largest single gain: +0.061 AP on full frames and
++0.048 AP on small objects. Tiling still adds +0.049 on top of the `s` model (+0.057 for `n`). A larger model
+recovers some small objects by itself, but most of the resolution deficit remains, so scale and tiling are
+complementary.
 
 Pruned on purpose: augmentation, LR-schedule and horizon variants (cosine vs. linear, `lr0` 0.005, 100 epochs) and
 1280 px were dropped from the queue. They are single-seed ablations with small expected effects or a 13–14 h cost,
@@ -239,7 +287,7 @@ layers whose sub-tensor shapes happened to agree (now replaced by an explicit, v
 
 ### Cycle 1 (complete): slicing-aided tiled inference
 
-**Baseline.** YOLO26n at 640 px, NMS-free head + NMS@0.7 (the best full-image mode from Part III): COCO AP 0.173.
+**Baseline.** YOLO26n at 640 px on full frames (one-to-many head, multi-label NMS; Part III): COCO AP 0.175.
 
 **Experimental settings.** Same weights, same 548 val images, official ignored-region protocol for the CIs.
 
@@ -251,13 +299,14 @@ survive IoU-based merging as a false positive. Boxes are merged per class with N
 
 **Evaluation.**
 
-| Inference | COCO AP | AP50 | AP small | AP medium | AP large | Best-F1 | ms/img (FP16, end-to-end) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | ---: |
-| Full image, 640 px | 0.173 | 0.322 | 0.092 | 0.262 | **0.433** | 0.529 | 20.0 |
-| **Tiled 640 + full pass** | **0.226** | **0.402** | **0.147** | **0.315** | 0.418 | **0.598** | 44.3 |
-| Δ [95% CI] (official protocol) | +0.055 [+0.050, +0.060] | +0.084 [+0.076, +0.091] | +0.060 [+0.055, +0.068] | | | | |
+| Inference | COCO AP | AP50 | AP small | AP medium | AP large |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Full image, 640 px | 0.175 | 0.326 | 0.091 | 0.263 | 0.435 |
+| **Tiled 640 + full pass** | **0.231** | **0.409** | **0.153** | **0.318** | **0.440** |
+| Δ [95% CI] (official protocol) | +0.059 [+0.054, +0.064] | +0.087 [+0.080, +0.095] | +0.067 [+0.060, +0.074] | | |
 
-Recall at each mode's best-F1 operating point:
+Recall at each mode's best-F1 operating point (NMS-free head + NMS@0.7 in both modes,
+[breakdown](results/qualitative/yolo26n_full_vs_tiled/breakdown.md)); best-F1 rises from 0.529 to 0.598:
 
 | Group | Full image | Tiled | Gain |
 | :--- | :---: | :---: | :---: |
@@ -270,16 +319,17 @@ Recall at each mode's best-F1 operating point:
 | Heavy occlusion | 0.226 | 0.276 | +0.050 |
 
 **Analysis.** The gain is exactly where Part II located the deficit. It grows as objects get smaller and as
-scenes get denser, and it vanishes for large objects (AP large drops slightly, because tiles cut large objects
-and only the full-frame pass sees them whole). Precision also improves (0.636 → 0.676 at the best-F1 point), so
-the extra recall is not bought with false positives. On the first 100 images we also compared merge methods:
-Weighted Boxes Fusion scored 0.214 AP against 0.229 for NMS, because averaging boxes from views at different
-scales blurs their coordinates and costs AP at strict IoU thresholds. YOLO11n and YOLOv8n gain about the same
-(0.166 → 0.228 and 0.165 → 0.229), so the effect is a property of the data, not of one architecture.
+scenes get denser, and it vanishes for large objects (AP large 0.435 → 0.440), which the full-frame pass still
+sees whole. Precision also improves (0.636 → 0.676 at the best-F1 point), so the extra recall is not bought with
+false positives. On the first 100 images we also compared merge methods: Weighted Boxes Fusion scored 0.214 AP
+against 0.229 for NMS, because averaging boxes from views at different scales blurs their coordinates and costs
+AP at strict IoU thresholds. Every model gains: YOLO11n 0.182 → 0.237, YOLOv8n 0.182 → 0.237, YOLO26n with MuSGD
+0.182 → 0.237, YOLO11s 0.227 → 0.274, YOLO26s 0.235 → 0.284. The gain shrinks a little with model size (+0.057 for
+`n`, +0.049 for YOLO26s), but it is a property of the data, not of one architecture.
 
-**Conclusion.** Adopted. Tiling costs 2.2× the inference time (20 → 44 ms per image, 50 → 23 FPS on the RTX 4060)
-for +0.055 AP. The natural next step is to train at a scale matched to the tiles, which cycle 2 (a stride-4 P2 head)
-and the resolution ablation address.
+**Conclusion.** Adopted. Tiling costs 2.2–2.5× the inference time per frame (20 → 44 ms for YOLO26n, FP16, RTX
+4060) for +0.06 AP. The natural next step is to train at a scale matched to the tiles, which cycle 2 (a stride-4 P2
+head) and the resolution ablation address.
 
 ![Full image vs tiled, densest val frame](results/qualitative/yolo26n_full_vs_tiled/panels/0000295_02400_d_0000033.jpg)
 
@@ -302,56 +352,74 @@ target a problem the models do not have. It is re-enabled only if the larger mod
 ## Part V — Multi-Version YOLO Comparison
 
 Three generations at matched (nano) scale, identical recipe: 640 px, 50 epochs, batch 16, SGD `lr0=0.01`, seed 42,
-same data and augmentation. YOLO26n is evaluated on its NMS-free head (Part III).
+same data and augmentation. YOLO26n is also shown with MuSGD (Part III). Every model is evaluated the same way:
+one-to-many head, multi-label NMS.
 
-### Accuracy (val, 548 images)
+### Accuracy, nano scale (val, 548 images)
 
 | Model | mAP50-95 (Ultralytics) | COCO AP, full image | AP small, full | COCO AP, tiled | AP small, tiled | Converged? |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **YOLO26n** | 0.176 | **0.171** | **0.091** | 0.226 | 0.147 | yes (best epoch 48) |
-| YOLO11n | 0.181 | 0.166 | 0.081 | 0.228 | 0.150 | still rising at epoch 50 |
-| YOLOv8n | **0.182** | 0.165 | 0.083 | **0.229** | **0.150** | still rising at epoch 50 |
+| YOLO26n (SGD) | 0.176 | 0.175 | 0.091 | 0.231 | 0.153 | yes (best epoch 48) |
+| YOLO26n (MuSGD) | 0.181 | **0.182** | **0.098** | **0.237** | 0.159 | yes (best epoch 45) |
+| YOLO11n | 0.181 | **0.182** | 0.093 | **0.237** | **0.160** | still rising at epoch 50 |
+| YOLOv8n | **0.182** | **0.182** | 0.094 | **0.237** | 0.157 | still rising at epoch 50 |
 
-Paired bootstrap, official protocol, difference from YOLO26n ([`nano_models_full`](results/bootstrap/nano_models_full.md),
+Paired bootstrap, official protocol, difference from YOLO26n with SGD ([`nano_models_full`](results/bootstrap/nano_models_full.md),
 [`nano_models_tiled`](results/bootstrap/nano_models_tiled.md)):
 
 | | ΔAP, full image [95% CI] | ΔAP small, full | ΔAP, tiled [95% CI] | ΔAP small, tiled |
 | :--- | :---: | :---: | :---: | :---: |
-| YOLO11n − YOLO26n | −0.006 [−0.010, −0.002] | −0.011 [−0.015, −0.007] | +0.001 [−0.003, +0.006] | +0.001 [−0.005, +0.006] |
-| YOLOv8n − YOLO26n | −0.006 [−0.011, −0.002] | −0.009 [−0.015, −0.005] | +0.003 [−0.002, +0.007] | +0.001 [−0.005, +0.007] |
+| YOLO26n MuSGD − SGD | +0.008 [+0.005, +0.011] | +0.007 [+0.004, +0.010] | +0.006 [+0.002, +0.009] | +0.007 [+0.002, +0.011] |
+| YOLO11n − YOLO26n | +0.007 [+0.003, +0.011] | +0.002 [−0.002, +0.006] | +0.005 [+0.002, +0.010] | +0.005 [+0.001, +0.010] |
+| YOLOv8n − YOLO26n | +0.008 [+0.004, +0.012] | +0.003 [−0.001, +0.007] | +0.006 [+0.002, +0.010] | +0.004 [−0.001, +0.009] |
+
+### Accuracy, `s` scale
+
+Same recipe at batch 8 (the largest that fits in 8 GB for both models):
+
+| Model | Params | GFLOPs | mAP50-95 (Ultralytics) | COCO AP, full | AP small, full | COCO AP, tiled | AP small, tiled |
+| :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: |
+| **YOLO26s** | 9.96 M | 22.8 | **0.237** | **0.235** | **0.139** | **0.284** | **0.202** |
+| YOLO11s | 9.43 M | 21.7 | 0.227 | 0.227 | 0.125 | 0.274 | 0.193 |
+| Δ [95% CI] | | | | +0.009 (CI: bootstrap running) | +0.014 | +0.010 | +0.010 |
 
 ### Efficiency (RTX 4060 Laptop, batch 1, CUDA-synchronised medians over 200 val images)
 
 | Model | Params | GFLOPs | Checkpoint | Train time | Inference | Post-process | Model total | End-to-end, full | End-to-end, tiled |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| YOLO26n (NMS-free head) | 2.54 M | **6.1** | **5.2 MB** | 3.66 h | 11.5 ms | **0.5 ms** | 13.1 ms (77 FPS) | **17.9 ms** | **44.3 ms** |
+| YOLO26n (NMS-free head) | 2.54 M | **6.1** | **5.2 MB** | 3.66 h | 11.5 ms | **0.5 ms** | 13.1 ms (77 FPS) | 17.9 ms | 44.3 ms |
 | YOLO26n (NMS head) | 2.54 M | 6.1 | 5.2 MB | — | 12.2 ms | 1.6 ms | 15.8 ms (63 FPS) | 21.6 ms | — |
-| YOLO11n | 2.61 M | 6.6 | 5.2 MB | **3.06 h** | 10.6 ms | 1.6 ms | 13.3 ms (75 FPS) | 18.9 ms | 46.9 ms |
-| YOLOv8n | 3.14 M | 8.8 | 6.2 MB | 3.17 h | **8.9 ms** | 1.9 ms | **12.2 ms (82 FPS)** | 18.8 ms | 47.9 ms |
+| YOLO11n | 2.61 M | 6.6 | 5.2 MB | 3.06 h | 10.6 ms | 1.6 ms | 13.3 ms (75 FPS) | 18.9 ms | 46.9 ms |
+| YOLOv8n | 3.14 M | 8.8 | 6.2 MB | 3.17 h | 8.9 ms | 1.9 ms | 12.2 ms (82 FPS) | 18.8 ms | 47.9 ms |
+| YOLO26n, seed 1 (NMS-free head) | 2.54 M | 6.1 | 5.2 MB | 1.27 h | 8.9 ms | 0.4 ms | 10.2 ms | 14.0 ms | 34.3 ms |
 
 *Model total = preprocess + inference + post-process (FP32). End-to-end adds JPEG decode; tiled is FP16 with all
-tiles of a frame in one batch. Full per-mode numbers: `results/<run>/speed.json`. Train time is wall-clock and
-includes stretches where the GPU was shared with other jobs (YOLOv8n ran its first 11 epochs at 2.5 it/s instead
-of 6.3), so it is not a controlled comparison; the latency columns are, measured on an otherwise idle GPU.*
+tiles of a frame in one batch. Full per-mode numbers, including the `s` models: `results/<run>/speed.json`. Train
+time is wall-clock and includes stretches where the GPU was shared with other jobs, so it is not a controlled
+comparison.*
 
 **Analysis.**
 
-1. **Accuracy depends on the inference mode.** On full frames, YOLO26n is significantly better than both
-   predecessors (+0.006 AP, +0.01 AP small, intervals exclude zero). The gain comes from its NMS-free head, which
-   keeps more true neighbours in crowds (Part III). Under tiled inference the three models are statistically tied
-   (every interval spans zero): tiling recovers the same small objects for all of them, and their remaining
-   differences are within noise. Ultralytics' own metric ranks them in the opposite order, by 0.005. Its AP
-   computation (interpolation, matching, detection limits) differs from COCO's, so a single headline number is not enough to rank
-   models this close.
-2. **GFLOPs do not predict latency at batch 1.** YOLOv8n has the most compute (8.8 GFLOPs, +45% over YOLO26n) but
-   the fastest network pass (8.9 ms), most likely because its plain C2f blocks run as fewer, larger GPU kernels
-   than YOLO11's C3k2 + C2PSA attention or YOLO26's blocks. At this size the GPU is limited by kernel launches rather than arithmetic, which
-   is also why FP16 brings no speed-up at batch 1 (13.1 → 14.8 ms for YOLO26n).
-3. **YOLO26's NMS-free head pays off end to end.** Post-processing drops from 1.6 ms to 0.5 ms, giving YOLO26n the
-   fastest end-to-end time (17.9 ms) despite a slower network pass than YOLOv8n.
-4. **Training dynamics differ.** YOLO26n converged (best epoch 48), while YOLO11n and YOLOv8n were still improving
+1. **With a shared SGD recipe YOLO26n trails; with MuSGD it ties.** YOLO11n and YOLOv8n beat YOLO26n-SGD by
+   0.007–0.008 AP on full frames and 0.005–0.006 tiled (intervals exclude zero, several times the seed noise).
+   Trained with MuSGD, YOLO26n gains exactly that much (+0.008) and ends level with both. We did not train YOLO11n or
+   YOLOv8n with MuSGD, so "each model with its best optimizer" is only half tested.
+2. **At `s` scale YOLO26 leads**, with SGD for both: +0.009 AP on full frames, +0.010 tiled, and +0.014 AP on small
+   objects. The ranking flips between scales, so a comparison at one scale would have misled in either direction.
+3. **The scorers agree.** Ultralytics' mAP50-95 and our COCO AP are within 0.002 for every model and rank them the
+   same way. (An earlier version of this README reported that they disagreed; that was the NMS protocol bug
+   described in the [Pipeline Audit](#pipeline-audit).)
+4. **Latency differences between models are within measurement noise.** The identical YOLO26n architecture,
+   retrained with seed 1, measured 10.2 ms instead of 13.1 ms on another day: a 28% swing from GPU clocks,
+   temperature and background load on a shared laptop. Every model measures 10–16 ms, YOLO26s included despite
+   3.7× the GFLOPs. At batch 1 this GPU is bound by kernel launches and clocks rather than arithmetic, which is also
+   why FP16 brings no speed-up (13.1 → 14.8 ms for YOLO26n). Two comparisons are reliable because both sides come
+   from the same session: the NMS-free head is faster end to end than the NMS head of the same checkpoint in all
+   four YOLO26 runs (by 0.3–3.7 ms), and tiling costs 2.2–2.5× a full-frame pass. The final models will be re-timed
+   back to back in one session.
+5. **Training dynamics differ.** YOLO26n converged (best epoch 48), while YOLO11n and YOLOv8n were still improving
    at epoch 50 (+0.006 mAP over the last 10 epochs), so a longer schedule would favour the older models slightly.
-5. **Same error profile.** All three share the Part I failure modes: per-class AP50-95 differs by at most 0.025
+6. **Same error profile.** All three share the Part I failure modes: per-class AP50-95 differs by at most 0.025
    between models, `car` absorbs other vehicles, and tiny people and bicycles are missed. Normalized confusion
    matrices: [YOLO26n](results/baseline_yolo26n_640/eval_val_confusion_matrix_normalized.png) ·
    [YOLO11n](results/baseline_yolo11n_640/eval_val_confusion_matrix_normalized.png) ·
@@ -359,9 +427,42 @@ of 6.3), so it is not a controlled comparison; the latency columns are, measured
    0.25), 55% of vans are labelled `car` (only 28% `van`), as are 30% of trucks and 32% of awning-tricycles. 20% of
    `people` are labelled `pedestrian`, and 36–42% of pedestrians, people and bicycles go undetected.
 
-**Conclusion.** At nano scale the three generations are within 0.006 AP; inference strategy (tiling: +0.06 AP)
-matters an order of magnitude more than the choice among them. YOLO26n is the best full-frame model and the fastest
-end to end, with the fewest GFLOPs. The `s`-scale comparison (YOLO26s vs. YOLO11s) is queued.
+**Conclusion.** The generations are close, and which one leads depends on scale and optimizer: at nano scale
+YOLO26n matches YOLO11n and YOLOv8n once trained with MuSGD, and at `s` scale YOLO26 is ahead by about 0.01 AP.
+Inference strategy (tiling: +0.05–0.06 AP) and model scale (n → s: +0.06 AP) matter several times more than the
+generation.
+
+---
+
+## Pipeline Audit
+
+Before trusting any comparison, each stage was checked against an independent reference:
+
+| Stage | Check | Result |
+| :--- | :--- | :--- |
+| Labels | YOLO labels against the raw VisDrone annotations, all three labelled splits | every box matches to 0.001 px; none extends past its image |
+| Loading | Ultralytics' dataset scan | 0 corrupt images; 4 duplicate labels dropped in train |
+| Splits | Video-sequence ids shared between splits | train and val share 24 sequences (28 of 548 val images, 5% of val boxes); the nearest training frame is at least 100 frames away. Dropping those images moves AP by about 0.002 and changes no ranking. test-dev shares none. |
+| Training | Every run's saved `args.yaml` against its experiment definition; `results.csv` of resumed runs | intended settings in every run; epochs 1–50 continuous across resumes; no NaN losses |
+| Predictions | Image-id and coordinate alignment | predictions match their own image's ground truth, not a neighbour's; no box outside its image |
+| Scoring | Ultralytics `val`'s own saved predictions through our evaluator | 0.1760 vs. Ultralytics' 0.1759 (NMS head), 0.1729 vs. 0.1728 (NMS-free head) |
+
+**Bugs found and fixed.**
+
+1. **Evaluation protocol (affected results; corrected).** Our inference used Ultralytics' `predict`, which runs
+   single-label NMS, while its `val` runs multi-label NMS. Every full-image NMS-head number was therefore about
+   0.017 AP too low. That credited YOLO26's NMS-free head with an accuracy gain that belongs to the protocol (Part
+   III), ranked YOLO26n above YOLO11n and YOLOv8n on full frames when it is 0.007 behind (Part V), and was explained
+   away as "the two scorers differ". It surfaced in the scoring check above: Ultralytics' predictions matched its
+   own number to 0.0001 under our scorer, while ours scored 0.018 lower with half as many boxes (243k vs. 489k).
+   Fixed in `inference.set_multi_label_nms`: `predict_eval.py` now defaults to multi-label NMS (`--single-label`
+   for deployment analysis), every run was re-evaluated, and the single-label results are kept as `*_single`. No
+   retraining was needed, and the tiling result was unaffected (+0.055 AP before, +0.059 after).
+2. **P2 weight transfer (caught before training).** Ultralytics' `.load()` copied 12 pretrained tensors into the
+   wrong layers of the P2 model (Part III, design corrections).
+3. **Queue watchdog (cost time, not results).** It compared GPU processes against the PID of the venv's launcher
+   instead of the training process, so the P2 model, which fills the 8 GB GPU on its own, was paused seven times
+   for "contention" with itself, each time losing a partial epoch. It now counts only other jobs.
 
 ---
 
@@ -371,13 +472,16 @@ end to end, with the fewest GFLOPs. The `s`-scale comparison (YOLO26s vs. YOLO11
   1,000 times. All sets are scored on the same resamples (paired), so differences are tested with
   image-to-image variation removed. Each replicate reweights pre-matched detections instead of re-matching,
   which makes 1,000 replicates take minutes.
-- **The matcher is checked against the reference tool:** our COCO-style matcher reproduces `faster-coco-eval`
-  to four decimal places (AP 0.1605 / 0.1742, AP small 0.0825 vs 0.0826).
+- **Training noise:** bootstrap intervals cover image sampling only. A second training seed (Part III, round 2)
+  measures run-to-run variation directly: 0.001 AP.
+- **The bootstrap matcher is checked against the reference tool:** its point estimates reproduce `faster-coco-eval`
+  to four decimal places (official AP 0.1777, 0.1742 and 0.2365 for the three main YOLO26n sets).
+- **Our scorer is checked against Ultralytics':** see the scoring row of the [Pipeline Audit](#pipeline-audit).
 - **Evaluator self-test:** feeding the ground truth back as predictions scores AP = 1.0 in every size bucket,
   and the evaluator rebuilds exactly the 38,759 val boxes counted by the dataset audit.
 - **Official protocol:** every headline number is also reported with VisDrone's ignored-region rule (boxes
   lying mostly inside annotated ignored regions are dropped, not scored as false positives). It shifts AP by
-  +0.002 to +0.005 and changes no conclusion.
+  +0.002 to +0.006 and changes no conclusion.
 
 ---
 
@@ -385,5 +489,5 @@ end to end, with the fewest GFLOPs. The `s`-scale comparison (YOLO26s vs. YOLO11
 
 See [`docs/README.md`](docs/README.md):
 - [`docs/project_brief.md`](docs/project_brief.md): course requirements and dataset specification
-- [`docs/architecture_and_pipeline.md`](docs/architecture_and_pipeline.md): pipeline, compute budget, YOLO26 vs YOLO11 vs YOLOv8, measured NMS-free findings
+- [`docs/architecture_and_pipeline.md`](docs/architecture_and_pipeline.md): pipeline, compute budget, YOLO26 vs YOLO11 vs YOLOv8, measured YOLO26 head findings
 - [`docs/experiment_plan.md`](docs/experiment_plan.md): Parts I–V protocol, improvement cycles and verification track

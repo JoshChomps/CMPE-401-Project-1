@@ -55,6 +55,24 @@ def _from_result(result, dx: float = 0.0, dy: float = 0.0) -> Detections:
     return Detections(boxes, b.conf.cpu().numpy().astype(float), b.cls.cpu().numpy().astype(int))
 
 
+def set_multi_label_nms(enabled: bool) -> None:
+    """Make Ultralytics' predictor run NMS the way its validator does (multi_label=True).
+
+    The validator keeps a box once per class whose score passes `conf`; the predictor keeps one class per box. For
+    AP evaluation this matters a lot: on the YOLO26n baseline, single-label predictions score COCO AP 0.158 with
+    243k boxes, multi-label 0.176 with 489k boxes, matching Ultralytics' own mAP50-95 (0.1759). The NMS-free head
+    (top-k over box x class scores) is multi-label by construction, so comparing it against single-label NMS
+    confounds the head with the NMS protocol. Single-label stays right for deployment at a fixed threshold.
+    """
+    import functools
+
+    from ultralytics.utils import nms
+
+    original = getattr(nms, "_original_non_max_suppression", nms.non_max_suppression)
+    nms._original_non_max_suppression = original
+    nms.non_max_suppression = functools.partial(original, multi_label=True) if enabled else original
+
+
 def predict_kwargs(imgsz: int, conf: float, max_det: int, nms_free: bool, augment: bool, half: bool) -> dict:
     # nms=None runs YOLO26 through its one-to-many head + NMS (Ultralytics default); nms=False selects the
     # NMS-free one-to-one head. Other families have no one-to-one head and ignore it.

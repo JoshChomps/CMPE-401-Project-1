@@ -186,12 +186,16 @@ def run_training(cmd: list[str], log_file: Path) -> int:
                 used, users = gpu_state()
             except (subprocess.CalledProcessError, ValueError, IndexError):
                 continue
+            # The venv python.exe is a launcher, so the process on the GPU is a child of proc, not proc itself.
+            # Only another job on the GPU counts: a large model (P2 head) fills VRAM on its own, and pausing it
+            # for that only throws away the partial epoch.
+            others = [u for u in users if u not in training_pids(cmd[2])]
             ram = free_ram_mib()
-            contended = contended + 1 if used >= CONTENDED_VRAM_MIB and ram < CONTENDED_FREE_RAM_MIB else 0
+            contended = contended + 1 if (others and used >= CONTENDED_VRAM_MIB
+                                          and ram < CONTENDED_FREE_RAM_MIB) else 0
             if contended >= CONTENTION_POLLS:
                 log(f"contention: {used} MiB VRAM in use and {ram} MiB RAM free for {CONTENTION_POLLS} polls "
-                    f"(other GPU PID(s): {', '.join(u for u in users if u != str(proc.pid)) or 'none'}); "
-                    "stopping the run to resume later")
+                    f"(other GPU PID(s): {', '.join(others)}); stopping the run to resume later")
                 # taskkill /T also stops the dataloader worker processes.
                 subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
                 proc.wait()
@@ -234,6 +238,8 @@ def training_pids(name: str) -> list[str]:
 def write_aliases(steps: list[tuple[str, str, str | None]]) -> None:
     """Map every experiment in experiments.yaml that duplicates a queued run onto that run."""
     queued = {signature(n): n for n, action, _ in steps if action != "alias"}
+    remote = yaml.safe_load((CONFIGS_DIR / "queue.yaml").read_text(encoding="utf-8")).get("colab") or []
+    queued.update({signature(n): n for n in remote if signature(n) not in queued})
     aliases = {n: of for n, action, of in steps if action == "alias"}
     for name, entry in load_experiments()[1].items():
         if name in queued.values() or any(k.startswith(("sahi", "wbf")) for k in entry.get("overrides", {})):

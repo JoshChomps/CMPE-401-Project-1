@@ -19,7 +19,8 @@ from pathlib import Path
 from visdrone_yolo.experiments import resolve_experiment
 from visdrone_yolo.paths import RESULTS_DIR, ROOT_DIR, RUNS_DIR
 
-VERSION = 2  # 1: analysis + val metrics + full/tiled COCO evals; 2: + latency benchmark
+VERSION = 3  # 1: analysis + val metrics + full/tiled COCO evals; 2: + latency benchmark;
+# 3: multi-label NMS (validator protocol) for every model, YOLO26 NMS-free head as an extra full-image eval
 PY = sys.executable
 
 
@@ -32,15 +33,17 @@ def steps(name: str) -> list[tuple[Path | None, list[str]]]:
     settings = resolve_experiment(name)
     imgsz = int(settings["imgsz"])
     yolo26 = "yolo26" in str(settings["model"])
-    # YOLO26 is evaluated on its NMS-free head, which scored higher AP than its NMS path on the baseline.
-    head, suffix = (["--nms-free"], "_nmsfree") if yolo26 else ([], "")
     out = RESULTS_DIR / name
+    # Every model is compared on the same protocol: NMS head, multi-label NMS (as Ultralytics' validator).
+    # YOLO26's NMS-free head is evaluated as well, as a head comparison.
+    extra = [(out / "coco_val_full_nmsfree.json", ["scripts/predict_eval.py", name, "--split", "val", "--nms-free"])]
     return [
         (None, ["scripts/analyze_runs.py", name]),
         (out / "eval_val.json", ["scripts/evaluate.py", name, "--split", "val", "--batch", str(eval_batch(imgsz))]),
-        (out / f"coco_val_full{suffix}.json", ["scripts/predict_eval.py", name, "--split", "val", *head]),
-        (out / f"coco_val_tiled640_o25_nms{suffix}.json",
-         ["scripts/predict_eval.py", name, "--split", "val", "--tiled", "640", "--merge", "nms", *head]),
+        (out / "coco_val_full.json", ["scripts/predict_eval.py", name, "--split", "val"]),
+        (out / "coco_val_tiled640_o25_nms.json",
+         ["scripts/predict_eval.py", name, "--split", "val", "--tiled", "640", "--merge", "nms"]),
+        *(extra if yolo26 else []),
         (out / "speed.json", ["scripts/benchmark_speed.py", name]),
     ]
 

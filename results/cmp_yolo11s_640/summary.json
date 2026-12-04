@@ -1,0 +1,46 @@
+{
+  "run": "cmp_yolo11s_640",
+  "model": "yolo11s.pt",
+  "settings": {
+    "imgsz": 640,
+    "epochs": 50,
+    "batch": 8,
+    "optimizer": "SGD",
+    "lr0": 0.01,
+    "cos_lr": false,
+    "mosaic": 1.0,
+    "mixup": 0.0,
+    "close_mosaic": 10,
+    "weight_decay": 0.0005,
+    "seed": 42
+  },
+  "train_hours": 1.521,
+  "best_epoch": 46,
+  "best": {
+    "mAP@0.50": 0.3896,
+    "mAP@0.50:0.95": 0.2265,
+    "Precision": 0.5024,
+    "Recall": 0.388
+  },
+  "final": {
+    "mAP@0.50": 0.3875,
+    "mAP@0.50:0.95": 0.2255,
+    "Precision": 0.5222,
+    "Recall": 0.3805
+  },
+  "diagnosis": {
+    "epochs_run": 50,
+    "val_total_loss_min_epoch": 49,
+    "val_total_loss_rise_from_min": 0.0011,
+    "final_train_total_loss": 2.9253,
+    "final_val_total_loss": 3.118,
+    "final_gap_val_minus_train": 0.1927,
+    "mAP50_95_gain_last_20pct": 0.0046,
+    "train_loss_drop_last_20pct": 0.0403,
+    "close_mosaic_epoch": 40,
+    "findings": [
+      "converging normally: val loss at or near its minimum, no clear over/underfitting"
+    ],
+    "caveat": "train losses are measured on augmented (mosaic) batches and val losses on clean images, so the absolute gap is biased; trends (val rising vs train falling) are what diagnose fitting."
+  }
+}

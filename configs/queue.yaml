@@ -24,6 +24,11 @@ queue:
   # Part IV cycle 2: P2 head vs matched control (both 640, same partial transfer)
   - iter_2_p2_small_object_head
   - iter_2_p2_control
+
+# Trained on Google Colab (colab/train_on_colab.ipynb) with the same settings, in parallel with the local queue:
+# the two most expensive runs (about 4-6 GPU-hours each on the local GPU). Finished run folders are copied back to
+# runs/<name>/ and evaluated locally, so every model is scored and timed on the same machine.
+colab:
   # Part III resolution (640 -> 960)
   - res_yolo26s_960
   # Part III model scale (s -> m)

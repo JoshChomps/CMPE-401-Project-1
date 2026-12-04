@@ -2,7 +2,7 @@
   "split": "val",
   "conf": "best",
   "sets": {
-    "baseline_yolo26n_640:full": {
+    "baseline_yolo26n_640:full_single": {
       "conf": 0.1953,
       "precision": 0.6515,
       "recall": 0.4585,
