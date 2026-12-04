@@ -112,7 +112,8 @@ settings train once ([`results/run_aliases.json`](results/run_aliases.json)). In
 - [ ] **Part III, round 2:** Training ablations (model scale, resolution, augmentation, optimizer, LR schedule, epochs) — queued
 - [x] **Part IV, cycle 1:** Tiled (slicing-aided) inference, with bootstrap confidence intervals
 - [ ] **Part IV, cycles 2–3:** Regularization and a stride-4 P2 head — queued
-- [ ] **Part V:** YOLO26n vs. YOLO11n done; YOLOv8n training (epoch 11 of 50); `s`-scale models queued
+- [x] **Part V:** YOLO26n vs. YOLO11n vs. YOLOv8n: accuracy with bootstrap CIs, GPU latency, size, confusion matrices
+- [ ] **Part V extension:** `s`-scale comparison (YOLO26s vs. YOLO11s) — queued
 - [ ] **Competition:** `test-challenge` submission (VisDrone-format export implemented in `predict_eval.py --export`)
 
 ---
@@ -244,10 +245,10 @@ survive IoU-based merging as a false positive. Boxes are merged per class with N
 
 **Evaluation.**
 
-| Inference | COCO AP | AP50 | AP small | AP medium | AP large | Best-F1 | ms/img (YOLO11n, GPU) |
+| Inference | COCO AP | AP50 | AP small | AP medium | AP large | Best-F1 | ms/img (FP16, end-to-end) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | ---: |
-| Full image, 640 px | 0.173 | 0.322 | 0.092 | 0.262 | **0.433** | 0.529 | 75 |
-| **Tiled 640 + full pass** | **0.226** | **0.402** | **0.147** | **0.315** | 0.418 | **0.598** | 158 |
+| Full image, 640 px | 0.173 | 0.322 | 0.092 | 0.262 | **0.433** | 0.529 | 20.0 |
+| **Tiled 640 + full pass** | **0.226** | **0.402** | **0.147** | **0.315** | 0.418 | **0.598** | 44.3 |
 | Δ [95% CI] (official protocol) | +0.055 [+0.050, +0.060] | +0.084 [+0.076, +0.091] | +0.060 [+0.055, +0.068] | | | | |
 
 Recall at each mode's best-F1 operating point:
@@ -267,11 +268,11 @@ scenes get denser, and it vanishes for large objects (AP large drops slightly, b
 and only the full-frame pass sees them whole). Precision also improves (0.636 → 0.676 at the best-F1 point), so
 the extra recall is not bought with false positives. On the first 100 images we also compared merge methods:
 Weighted Boxes Fusion scored 0.214 AP against 0.229 for NMS, because averaging boxes from views at different
-scales blurs their coordinates and costs AP at strict IoU thresholds. YOLO11n gains the same amount
-(0.166 → 0.228), so the effect is a property of the data, not of one architecture.
+scales blurs their coordinates and costs AP at strict IoU thresholds. YOLO11n and YOLOv8n gain about the same
+(0.166 → 0.228 and 0.165 → 0.229), so the effect is a property of the data, not of one architecture.
 
-**Conclusion.** Adopted. Tiling roughly doubles inference cost (75 → 158 ms per image on the RTX 4060) for
-+0.055 AP. The natural next step is to train at a scale matched to the tiles, which cycle 2 (a stride-4 P2 head)
+**Conclusion.** Adopted. Tiling costs 2.2× the inference time (20 → 44 ms per image, 50 → 23 FPS on the RTX 4060)
+for +0.055 AP. The natural next step is to train at a scale matched to the tiles, which cycle 2 (a stride-4 P2 head)
 and the resolution ablation address.
 
 ![Full image vs tiled, densest val frame](results/qualitative/yolo26n_full_vs_tiled/panels/0000295_02400_d_0000033.jpg)
@@ -292,21 +293,67 @@ the densest 400×400 px window.*
 
 ## Part V — Multi-Version YOLO Comparison
 
-| Model | Params | GFLOPs | Checkpoint | Train time | mAP50-95 (Ultralytics) | COCO AP, full | COCO AP, tiled | AP small, tiled | Converged? |
-| :--- | ---: | ---: | ---: | ---: | :---: | :---: | :---: | :---: | :--- |
-| YOLO26n | 2.54 M | 6.1 | 5.2 MB | 3.66 h | 0.176 | **0.171** | 0.226 | 0.147 | yes (best epoch 48) |
-| YOLO11n | 2.61 M | 6.6 | 5.2 MB | 3.06 h | **0.181** | 0.166 | **0.228** | **0.150** | still rising at epoch 50 |
-| YOLOv8n | — | — | — | — | — | — | — | — | training (epoch 11 of 50) |
+Three generations at matched (nano) scale, identical recipe: 640 px, 50 epochs, batch 16, SGD `lr0=0.01`, seed 42,
+same data and augmentation. YOLO26n is evaluated on its NMS-free head (Part III).
 
-At nano scale, YOLO26n and YOLO11n are within 0.005 AP of each other, and which one leads depends on the metric:
-YOLO26n's NMS-free head wins under full-image COCO AP, YOLO11n wins on the Ultralytics metric and under tiling.
-The difference is far smaller than the effect of tiling (+0.06 for both). YOLO26n is 8% cheaper in GFLOPs.
-Normalized confusion matrices: [YOLO26n](results/baseline_yolo26n_640/eval_val_confusion_matrix_normalized.png) ·
-[YOLO11n](results/baseline_yolo11n_640/eval_val_confusion_matrix_normalized.png). In YOLO26n's matrix (confidence
-0.25), `car` absorbs the other vehicles: 55% of vans are labelled `car` (only 28% `van`), as are 30% of trucks and 32%
-of awning-tricycles. 20% of `people` are labelled `pedestrian` and 23% of bicycles `motor`. The largest single error
-is missing objects altogether: 36–42% of pedestrians, people and bicycles go undetected. A like-for-like GPU latency benchmark and
-the `s`-scale comparison will be added when YOLOv8n and the `s` models finish.
+### Accuracy (val, 548 images)
+
+| Model | mAP50-95 (Ultralytics) | COCO AP, full image | AP small, full | COCO AP, tiled | AP small, tiled | Converged? |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **YOLO26n** | 0.176 | **0.171** | **0.091** | 0.226 | 0.147 | yes (best epoch 48) |
+| YOLO11n | 0.181 | 0.166 | 0.081 | 0.228 | 0.150 | still rising at epoch 50 |
+| YOLOv8n | **0.182** | 0.165 | 0.083 | **0.229** | **0.150** | still rising at epoch 50 |
+
+Paired bootstrap, official protocol, difference from YOLO26n ([`nano_models_full`](results/bootstrap/nano_models_full.md),
+[`nano_models_tiled`](results/bootstrap/nano_models_tiled.md)):
+
+| | ΔAP, full image [95% CI] | ΔAP small, full | ΔAP, tiled [95% CI] | ΔAP small, tiled |
+| :--- | :---: | :---: | :---: | :---: |
+| YOLO11n − YOLO26n | −0.006 [−0.010, −0.002] | −0.011 [−0.015, −0.007] | +0.001 [−0.003, +0.006] | +0.001 [−0.005, +0.006] |
+| YOLOv8n − YOLO26n | −0.006 [−0.011, −0.002] | −0.009 [−0.015, −0.005] | +0.003 [−0.002, +0.007] | +0.001 [−0.005, +0.007] |
+
+### Efficiency (RTX 4060 Laptop, batch 1, CUDA-synchronised medians over 200 val images)
+
+| Model | Params | GFLOPs | Checkpoint | Train time | Inference | Post-process | Model total | End-to-end, full | End-to-end, tiled |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| YOLO26n (NMS-free head) | 2.54 M | **6.1** | **5.2 MB** | 3.66 h | 11.5 ms | **0.5 ms** | 13.1 ms (77 FPS) | **17.9 ms** | **44.3 ms** |
+| YOLO26n (NMS head) | 2.54 M | 6.1 | 5.2 MB | — | 12.2 ms | 1.6 ms | 15.8 ms (63 FPS) | 21.6 ms | — |
+| YOLO11n | 2.61 M | 6.6 | 5.2 MB | **3.06 h** | 10.6 ms | 1.6 ms | 13.3 ms (75 FPS) | 18.9 ms | 46.9 ms |
+| YOLOv8n | 3.14 M | 8.8 | 6.2 MB | 3.17 h | **8.9 ms** | 1.9 ms | **12.2 ms (82 FPS)** | 18.8 ms | 47.9 ms |
+
+*Model total = preprocess + inference + post-process (FP32). End-to-end adds JPEG decode; tiled is FP16 with all
+tiles of a frame in one batch. Full per-mode numbers: `results/<run>/speed.json`. Train time is wall-clock and
+includes stretches where the GPU was shared with other jobs (YOLOv8n ran its first 11 epochs at 2.5 it/s instead
+of 6.3), so it is not a controlled comparison; the latency columns are, measured on an otherwise idle GPU.*
+
+**Analysis.**
+
+1. **Accuracy depends on the inference mode.** On full frames, YOLO26n is significantly better than both
+   predecessors (+0.006 AP, +0.01 AP small, intervals exclude zero). The gain comes from its NMS-free head, which
+   keeps more true neighbours in crowds (Part III). Under tiled inference the three models are statistically tied
+   (every interval spans zero): tiling recovers the same small objects for all of them, and their remaining
+   differences are within noise. Ultralytics' own metric ranks them in the opposite order, by 0.005. Its AP
+   computation (interpolation, matching, detection limits) differs from COCO's, so a single headline number is not enough to rank
+   models this close.
+2. **GFLOPs do not predict latency at batch 1.** YOLOv8n has the most compute (8.8 GFLOPs, +45% over YOLO26n) but
+   the fastest network pass (8.9 ms), most likely because its plain C2f blocks run as fewer, larger GPU kernels
+   than YOLO11's C3k2 + C2PSA attention or YOLO26's blocks. At this size the GPU is limited by kernel launches rather than arithmetic, which
+   is also why FP16 brings no speed-up at batch 1 (13.1 → 14.8 ms for YOLO26n).
+3. **YOLO26's NMS-free head pays off end to end.** Post-processing drops from 1.6 ms to 0.5 ms, giving YOLO26n the
+   fastest end-to-end time (17.9 ms) despite a slower network pass than YOLOv8n.
+4. **Training dynamics differ.** YOLO26n converged (best epoch 48), while YOLO11n and YOLOv8n were still improving
+   at epoch 50 (+0.006 mAP over the last 10 epochs), so a longer schedule would favour the older models slightly.
+5. **Same error profile.** All three share the Part I failure modes: per-class AP50-95 differs by at most 0.025
+   between models, `car` absorbs other vehicles, and tiny people and bicycles are missed. Normalized confusion
+   matrices: [YOLO26n](results/baseline_yolo26n_640/eval_val_confusion_matrix_normalized.png) ·
+   [YOLO11n](results/baseline_yolo11n_640/eval_val_confusion_matrix_normalized.png) ·
+   [YOLOv8n](results/cmp_yolov8n_640/eval_val_confusion_matrix_normalized.png). In YOLO26n's matrix (confidence
+   0.25), 55% of vans are labelled `car` (only 28% `van`), as are 30% of trucks and 32% of awning-tricycles. 20% of
+   `people` are labelled `pedestrian`, and 36–42% of pedestrians, people and bicycles go undetected.
+
+**Conclusion.** At nano scale the three generations are within 0.006 AP; inference strategy (tiling: +0.06 AP)
+matters an order of magnitude more than the choice among them. YOLO26n is the best full-frame model and the fastest
+end to end, with the fewest GFLOPs. The `s`-scale comparison (YOLO26s vs. YOLO11s) is queued.
 
 ---
 

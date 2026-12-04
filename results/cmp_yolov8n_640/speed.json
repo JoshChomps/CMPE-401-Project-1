@@ -1,0 +1,37 @@
+{
+  "run": "cmp_yolov8n_640",
+  "imgsz": 640,
+  "batch": 1,
+  "images": 220,
+  "warmup": 20,
+  "conf": 0.25,
+  "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "torch": "2.11.0+cu128",
+  "modes": {
+    "full_fp32_nms": {
+      "end_to_end_ms": 18.84,
+      "images_timed": 200,
+      "preprocess_ms": 1.44,
+      "inference_ms": 8.89,
+      "postprocess_ms": 1.89,
+      "model_ms": 12.22,
+      "fps_model": 81.8,
+      "fps_end_to_end": 53.1
+    },
+    "full_fp16_nms": {
+      "end_to_end_ms": 20.08,
+      "images_timed": 200,
+      "preprocess_ms": 1.5,
+      "inference_ms": 9.6,
+      "postprocess_ms": 1.96,
+      "model_ms": 13.06,
+      "fps_model": 76.6,
+      "fps_end_to_end": 49.8
+    },
+    "tiled640_fp16_nms": {
+      "end_to_end_ms": 47.85,
+      "images_timed": 200,
+      "fps_end_to_end": 20.9
+    }
+  }
+}

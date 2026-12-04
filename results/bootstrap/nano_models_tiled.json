@@ -1,0 +1,131 @@
+{
+  "split": "val",
+  "images": 548,
+  "replicates": 1000,
+  "protocol": "official ignored regions",
+  "sets": {
+    "baseline_yolo26n_640:tiled640_o25_nms_nmsfree": {
+      "AP": {
+        "value": 0.2312,
+        "ci95": [
+          0.2229,
+          0.2415
+        ]
+      },
+      "AP50": {
+        "value": 0.4132,
+        "ci95": [
+          0.4008,
+          0.4275
+        ]
+      },
+      "AP_small": {
+        "value": 0.1549,
+        "ci95": [
+          0.1484,
+          0.1653
+        ]
+      }
+    },
+    "baseline_yolo11n_640:tiled640_o25_nms": {
+      "AP": {
+        "value": 0.232,
+        "ci95": [
+          0.2229,
+          0.2433
+        ]
+      },
+      "AP50": {
+        "value": 0.4059,
+        "ci95": [
+          0.393,
+          0.422
+        ]
+      },
+      "AP_small": {
+        "value": 0.1555,
+        "ci95": [
+          0.1481,
+          0.1662
+        ]
+      }
+    },
+    "cmp_yolov8n_640:tiled640_o25_nms": {
+      "AP": {
+        "value": 0.2342,
+        "ci95": [
+          0.2249,
+          0.2455
+        ]
+      },
+      "AP50": {
+        "value": 0.412,
+        "ci95": [
+          0.399,
+          0.4275
+        ]
+      },
+      "AP_small": {
+        "value": 0.1562,
+        "ci95": [
+          0.1493,
+          0.1666
+        ]
+      }
+    }
+  },
+  "differences_vs_reference": {
+    "baseline_yolo11n_640:tiled640_o25_nms": {
+      "AP": {
+        "delta": 0.0008,
+        "ci95": [
+          -0.0034,
+          0.0057
+        ],
+        "p_delta_le_0": 0.303
+      },
+      "AP50": {
+        "delta": -0.0073,
+        "ci95": [
+          -0.0135,
+          -0.0
+        ],
+        "p_delta_le_0": 0.975
+      },
+      "AP_small": {
+        "delta": 0.0006,
+        "ci95": [
+          -0.0052,
+          0.0059
+        ],
+        "p_delta_le_0": 0.465
+      }
+    },
+    "cmp_yolov8n_640:tiled640_o25_nms": {
+      "AP": {
+        "delta": 0.003,
+        "ci95": [
+          -0.0015,
+          0.0074
+        ],
+        "p_delta_le_0": 0.09
+      },
+      "AP50": {
+        "delta": -0.0012,
+        "ci95": [
+          -0.0084,
+          0.0065
+        ],
+        "p_delta_le_0": 0.595
+      },
+      "AP_small": {
+        "delta": 0.0013,
+        "ci95": [
+          -0.0046,
+          0.0068
+        ],
+        "p_delta_le_0": 0.381
+      }
+    }
+  }
+}
