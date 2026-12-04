@@ -213,20 +213,22 @@ def log_tail(log_file: Path, n: int = 12) -> None:
         log(f"    | {line[:200]}")
 
 
-def eval_batch(imgsz: int) -> int:
-    return 8 if imgsz <= 640 else 4 if imgsz <= 960 else 2
+def post_process_pending() -> None:
+    """Analysis, val metrics, COCO evaluations and latency for every finished run that still needs them.
+
+    A separate script, started fresh each time, so post-processing changes apply without restarting the queue.
+    It runs while the GPU is otherwise idle (between training runs), which the latency benchmark relies on.
+    """
+    run([PY, "scripts/postprocess_run.py", "--pending"], RUNS_DIR / "_logs" / "postprocess.log")
 
 
-def post_process(name: str) -> None:
-    settings = resolve_experiment(name)
-    run([PY, "scripts/analyze_runs.py", name])
-    run([PY, "scripts/evaluate.py", name, "--split", "val", "--batch", str(eval_batch(int(settings["imgsz"])))])
-    # COCO-style AP by object size for the full-image and tiled modes. YOLO26 uses its NMS-free head, which
-    # scored higher AP than its NMS path on the baseline.
-    nms_free = ["--nms-free"] if "yolo26" in str(settings["model"]) else []
-    log_file = RUNS_DIR / "_logs" / f"{name}.eval.log"
-    run([PY, "scripts/predict_eval.py", name, "--split", "val", *nms_free], log_file)
-    run([PY, "scripts/predict_eval.py", name, "--split", "val", "--tiled", "640", "--merge", "nms", *nms_free], log_file)
+def training_pids(name: str) -> list[str]:
+    """PIDs of train.py processes already training `name` (e.g. orphaned when a previous queue was killed)."""
+    script = ("Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
+              f"Where-Object {{ $_.CommandLine -match 'scripts/train.py {name}( |$)' }} | "
+              "ForEach-Object { $_.ProcessId }")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True).stdout
+    return [p.strip() for p in out.splitlines() if p.strip()]
 
 
 def write_aliases(steps: list[tuple[str, str, str | None]]) -> None:
@@ -242,17 +244,10 @@ def write_aliases(steps: list[tuple[str, str, str | None]]) -> None:
     (RESULTS_DIR / "run_aliases.json").write_text(json.dumps(aliases, indent=2), encoding="utf-8")
 
 
-def rebuild_table() -> None:
-    done = [p.parent.name for p in sorted(RUNS_DIR.glob("*/.done"))]
-    if done:
-        run([PY, "scripts/analyze_runs.py", *done, "--table", str(RESULTS_DIR / "experiments_table.md")])
-
-
 def finish(name: str, hours: float | None = None) -> None:
     (RUNS_DIR / name / ".done").write_text(f"{datetime.now().isoformat()}\n", encoding="utf-8")
     log(f"finished {name}" + (f" in {hours:.2f} h" if hours is not None else " (completed earlier)"))
-    post_process(name)
-    rebuild_table()
+    post_process_pending()
 
 
 def main() -> None:
@@ -281,6 +276,13 @@ def main() -> None:
         if action == "finalize":
             finish(name)
             continue
+        if pids := training_pids(name):
+            # Adopt instead of starting a duplicate; once it exits, re-planning finalizes or resumes it.
+            log(f"adopting {name}: already training as PID(s) {', '.join(pids)}; waiting for it to finish")
+            while training_pids(name):
+                time.sleep(POLL_S)
+            log(f"adopted {name} exited at epoch {epochs_done(run_dir)}")
+            continue
         if action == "train" and run_dir.exists():
             # Leftover from a crash before the first checkpoint: move aside so Ultralytics reuses the name.
             stale = run_dir.with_name(f"{name}_stale_{datetime.now():%Y%m%d_%H%M%S}")
@@ -288,6 +290,7 @@ def main() -> None:
             log(f"moved incomplete {name} (no checkpoint) to {stale.name}")
 
         wait_for_room()
+        post_process_pending()  # backfill steps added since earlier runs finished, while the GPU is idle
         log(f"{'resuming' if action == 'resume' else 'starting'} {name}")
         start = time.perf_counter()
         cmd = [PY, "scripts/train.py", name] + (["--resume"] if action == "resume" else [])
