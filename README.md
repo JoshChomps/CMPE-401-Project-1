@@ -91,7 +91,7 @@ settings train once ([`results/run_aliases.json`](results/run_aliases.json)).
 
 The two most expensive runs (listed under `colab:` in the queue file) train on Google Colab with
 [`colab/train_on_colab.ipynb`](colab/train_on_colab.ipynb): same settings, a project folder on Google Drive
-(`MyDrive/CMPE401/`: drop a `git archive` zip of the code in `code/`), checkpoints every epoch, automatic resume
+(`MyDrive/CMPE-401-Project-1/`: drop a `git archive` zip of the code in `code/`), checkpoints every epoch, automatic resume
 after a crash, and the runtime released when the runs finish. Their run folders come back to `runs/` and are evaluated and timed locally,
 so every model is measured on the same machine. Training on a different GPU changes results about as much as a
 different seed (0.001 AP, Part III), far below the effects these runs measure. Individual steps:
