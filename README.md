@@ -234,7 +234,7 @@ not a deployment mode, so it has no fixed-threshold entry.*
    not the head (see [Pipeline Audit](#pipeline-audit)). Matched, the NMS head leads by 0.004 AP (the interval
    excludes zero), mostly at AP50, and the two tie on small objects. The same order holds on every YOLO26 model
    trained since: YOLO26n seed 1 (0.174 vs. 0.171), YOLO26n with MuSGD (0.182 vs. 0.176) and YOLO26s (0.235 vs.
-   0.230). The NMS-free head reaches more objects (AR@1000 +0.026) but ranks them less well.
+   0.230; ΔAP −0.005 [−0.007, −0.003], [`s_models`](results/bootstrap/s_models.md)). The NMS-free head reaches more objects (AR@1000 +0.026) but ranks them less well.
 3. **At a single deployment threshold, single-label NMS is best.** The one-to-one head leaves 9× more duplicate
    boxes in crowded scenes and sometimes covers two adjacent objects with one box
    ([panels](results/qualitative/yolo26n_nms_vs_nmsfree/panels)). Its recall in dense frames (over 100 objects) is
@@ -252,7 +252,7 @@ on val, full image / tiled; Δ with 95% CI from the paired bootstrap (official p
 
 | Axis | Settings | Result |
 | :--- | :--- | :--- |
-| Training noise | YOLO26n, seed 42 vs. seed 1 | 0.175 / 0.231 vs. 0.174 / 0.229; ΔAP CI: bootstrap running |
+| Training noise | YOLO26n, seed 42 vs. seed 1 | 0.175 / 0.231 vs. 0.174 / 0.229; ΔAP −0.001 [−0.003, +0.002] / −0.002 [−0.005, +0.001] (both span zero) |
 | Optimizer | SGD vs. MuSGD (YOLO26n, 640) | 0.175 / 0.231 vs. **0.182 / 0.237**; ΔAP +0.008 [+0.005, +0.011] / +0.006 [+0.002, +0.009] |
 | Model scale | YOLO26 n → s (640) | 0.175 / 0.231 → **0.235 / 0.284**; AP small 0.091 → 0.139 (full image); `m` training on Colab |
 | Input resolution | YOLO26s at 640 / 960 | 960 training on Colab |
@@ -376,13 +376,14 @@ Paired bootstrap, official protocol, difference from YOLO26n with SGD ([`nano_mo
 
 ### Accuracy, `s` scale
 
-Same recipe at batch 8 (the largest that fits in 8 GB for both models):
+Same recipe at batch 8 (the largest that fits in 8 GB for both models). The last row is the paired bootstrap
+difference under the official protocol ([`s_models`](results/bootstrap/s_models.md), [`s_models_tiled`](results/bootstrap/s_models_tiled.md)):
 
 | Model | Params | GFLOPs | mAP50-95 (Ultralytics) | COCO AP, full | AP small, full | COCO AP, tiled | AP small, tiled |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: |
 | **YOLO26s** | 9.96 M | 22.8 | **0.237** | **0.235** | **0.139** | **0.284** | **0.202** |
 | YOLO11s | 9.43 M | 21.7 | 0.227 | 0.227 | 0.125 | 0.274 | 0.193 |
-| Δ [95% CI] | | | | +0.009 (CI: bootstrap running) | +0.014 | +0.010 | +0.010 |
+| YOLO26s − YOLO11s [95% CI] | | | | +0.009 [+0.004, +0.013] | +0.015 [+0.009, +0.022] | +0.011 [+0.006, +0.015] | +0.011 [+0.005, +0.018] |
 
 ### Efficiency (RTX 4060 Laptop, batch 1, CUDA-synchronised medians over 200 val images)
 
@@ -405,7 +406,7 @@ comparison.*
    0.007–0.008 AP on full frames and 0.005–0.006 tiled (intervals exclude zero, several times the seed noise).
    Trained with MuSGD, YOLO26n gains exactly that much (+0.008) and ends level with both. We did not train YOLO11n or
    YOLOv8n with MuSGD, so "each model with its best optimizer" is only half tested.
-2. **At `s` scale YOLO26 leads**, with SGD for both: +0.009 AP on full frames, +0.010 tiled, and +0.014 AP on small
+2. **At `s` scale YOLO26 leads**, with SGD for both: +0.009 AP on full frames, +0.011 tiled, and +0.015 AP on small
    objects. The ranking flips between scales, so a comparison at one scale would have misled in either direction.
 3. **The scorers agree.** Ultralytics' mAP50-95 and our COCO AP are within 0.002 for every model and rank them the
    same way. (An earlier version of this README reported that they disagreed; that was the NMS protocol bug
