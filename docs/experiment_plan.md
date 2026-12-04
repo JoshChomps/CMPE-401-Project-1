@@ -36,9 +36,9 @@ Every cycle follows the required causal structure:
 
 Planned cycles:
 
-1. **Iteration 1 — Regularization & Overfitting Control:** Tune `weight_decay`, `warmup_epochs`, `close_mosaic`, and `mixup` (values in `experiments.yaml` are provisional) based on Part II fitting diagnostics to narrow the train/val gap and boost rare-class recall.
-2. **Iteration 2 — Architectural Small-Object Enhancement (P2 Stride-4 Head):** Use Ultralytics' stock `yolo26s-p2.yaml` (only the backbone transfers from pretrained weights, ~360/902 tensors; the re-indexed neck and heads train from scratch, so compare against a matched-epoch baseline and expect slower early convergence), adding a P2 (`stride=4`) detection layer so `< 32×32` px objects retain high-resolution feature maps.
-3. **Iteration 3 — High-Resolution Tiled Inference (SAHI) & WBF:** Apply overlapping patch slicing (`640×640`, 25% overlap) + Weighted Boxes Fusion at inference time and verify recall/precision trade-offs on `val` and `test-dev`.
+1. **Iteration 1 — Regularization & Overfitting Control (deferred):** Part II found no overfitting (validation loss lowest in the final epoch for every baseline), so this cycle is only re-enabled if the `s`/`m` curves show a widening train/val gap.
+2. **Iteration 2 — Architectural Small-Object Enhancement (P2 Stride-4 Head):** `yolo26s-p2.yaml` vs. a matched control `yolo26s.yaml` at 640 px, both transferring exactly layers 0–16 (backbone + shared top-down path) from `yolo26s.pt` and training the rest from scratch (`scripts/train.py: partial_transfer_model`). Ultralytics' index-based `.load()` is avoided: for the P2 model it copies 12 tensors into semantically different layers.
+3. **Iteration 3 (done, reported as Part IV cycle 1) — High-Resolution Tiled Inference (SAHI) & WBF:** Apply overlapping patch slicing (`640×640`, 25% overlap) + Weighted Boxes Fusion at inference time and verify recall/precision trade-offs on `val` and `test-dev`.
    - *Implementation (`scripts/predict_eval.py --tiled`):* tiles are predicted in one GPU batch at native pixel scale, plus one full-image pass for large objects. Tile boxes touching an interior tile border are dropped, because the overlap guarantees the whole object appears in a neighbouring tile. The rest are merged per class with NMS or WBF, and `--merge nms|wbf` is itself the controlled variable.
 
 ## 5. Part V — Multi-Version YOLO Comparison

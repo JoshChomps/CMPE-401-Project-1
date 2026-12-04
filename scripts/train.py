@@ -57,15 +57,42 @@ def main() -> None:
         last = RUNS_DIR / kwargs["name"] / "weights" / "last.pt"
         # Resume restores the checkpoint's own args; re-apply workers so config changes (RAM limits) take effect.
         YOLO(str(last)).train(resume=True, workers=kwargs["workers"])
-    elif pipeline.get("p2_head"):
-        # Ultralytics' stock <family>-p2.yaml adds a stride-4 head; the scale letter comes from the
-        # weights name (yolo26s.pt -> yolo26s-p2.yaml). Only index+shape matches transfer (~360/902 tensors for s:
-        # the backbone); the P2 YAML shifts neck indices, so the neck and all heads train from scratch.
-        stem = Path(model_path).stem
-        YOLO(f"{stem}-p2.yaml").load(model_path).train(**kwargs)
+    elif pipeline.get("p2_head") or pipeline.get("transfer_layers"):
+        partial_transfer_model(model_path, pipeline).train(**kwargs)
     else:
         YOLO(model_path).train(**kwargs)
     print(f"[ok] {args.experiment} finished in {(time.perf_counter() - start) / 3600:.2f} h")
+
+
+def partial_transfer_model(model_path: str, pipeline: dict):
+    """Build <stem>.yaml or <stem>-p2.yaml and copy pretrained weights for layers [0, transfer_layers) only.
+
+    Why not Ultralytics' .load(): it matches tensors by index and shape, and the P2 YAML inserts layers, so after the
+    shared top-down path (layers 0-16) some pretrained tensors land in semantically different layers whose
+    sub-tensor shapes happen to agree (12 tensors at layers 19, 20 and 22 for yolo26s). Copying an explicit, verified
+    prefix avoids that, and lets the matched control (same YAML family without P2) get exactly the same transfer,
+    so the comparison isolates the P2 head instead of "P2 head + partial re-initialization".
+    """
+    from ultralytics import YOLO
+
+    n_layers = int(pipeline.get("transfer_layers", 17))
+    stem = Path(model_path).stem
+    model = YOLO(f"{stem}-p2.yaml" if pipeline.get("p2_head") else f"{stem}.yaml")
+    pretrained = YOLO(model_path).model.float().state_dict()
+    target = model.model.state_dict()
+    layer = lambda key: int(key.split(".")[1])  # noqa: E731
+    keep = {k: v for k, v in pretrained.items()
+            if layer(k) < n_layers and k in target and target[k].shape == v.shape}
+    expected = [k for k in target if layer(k) < n_layers]
+    missing = [k for k in expected if k not in keep]
+    if missing:  # the prefix must be architecturally identical; refuse a silent partial copy
+        raise SystemExit(f"layers 0-{n_layers - 1} differ from {model_path}: e.g. {missing[:3]}")
+    model.model.load_state_dict(keep, strict=False)
+    print(f"[ok] transferred {len(keep)} tensors (layers 0-{n_layers - 1}) of {len(target)}; the rest start fresh")
+    # A truthy ckpt makes Model.train() hand this in-memory model to the trainer (pretrained=True path) instead of
+    # rebuilding it from the YAML or re-loading weights from a checkpoint path.
+    model.ckpt = {"model": model.model}
+    return model
 
 
 if __name__ == "__main__":  # guard required on Windows: dataloader workers re-import this module

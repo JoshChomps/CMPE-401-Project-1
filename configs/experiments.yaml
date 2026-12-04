@@ -60,31 +60,50 @@ part_3_controlled_ablations:
     - { name: epochs_100_long, model: weights/yolo26s.pt, imgsz: 960, epochs: 100, batch: 4, cos_lr: true, patience: 20 }
 
 part_4_iterative_improvements:
+  # Cycle 1 (done, inference-only): tiled inference, see scripts/predict_eval.py --tiled and README Part IV.
+  - name: iter_3_sahi_and_wbf_inference
+    base: baseline_yolo26n_640
+    hypothesis: "Tiled inference at native resolution + box merging improves recall on ultra-small objects."
+    overrides:
+      sahi_slice_size: 640
+      sahi_overlap: 0.25
+      wbf_iou_thr: 0.55
+
+  # Cycle 2: stride-4 P2 head, with a matched control. Ultralytics' .load() maps weights by index and shape, which
+  # after the P2 insertion copies 12 tensors into semantically different layers; both runs instead transfer exactly
+  # layers 0-16 (backbone + shared top-down path) and train the rest from scratch (scripts/train.py), so the only
+  # difference between them is the P2 head.
+  - name: iter_2_p2_small_object_head
+    base: scale_yolo26s_640
+    hypothesis: "A stride-4 P2 detection head preserves the high-resolution features needed for <16 px VisDrone targets."
+    overrides:
+      p2_head: true
+      transfer_layers: 17
+
+  - name: iter_2_p2_control
+    base: scale_yolo26s_640
+    hypothesis: "Control for iter_2: same partial transfer (layers 0-16) without the P2 head."
+    overrides:
+      transfer_layers: 17
+
+  # Deferred: Part II found no overfitting (validation loss lowest in the final epoch), so a regularization cycle
+  # targets a problem the baselines do not have. Re-enable only if the s/m curves show a widening gap.
   - name: iter_1_regularization_control
     base: scale_yolo26s_640
-    hypothesis: "Reduce val/box overfitting gap observed on 6,471 training images via stronger weight decay, MixUp augmentation, and a longer LR warmup."
-    # Provisional: finalise these values from the Part II fitting diagnosis of the baseline.
-    # (Ultralytics defaults: weight_decay 0.0005, warmup_epochs 3.0, close_mosaic 10, mixup 0.0.)
+    hypothesis: "Reduce a train/val gap, if one appears at larger model scale, with weight decay, MixUp and warm-up."
     overrides:
       weight_decay: 0.001
       warmup_epochs: 5.0
       close_mosaic: 15
       mixup: 0.1
 
-  - name: iter_2_p2_small_object_head
-    base: iter_1_regularization_control
-    hypothesis: "Adding a stride-4 P2 detection head preserves high-resolution spatial features needed for <32x32 px VisDrone targets."
+# Controls: training noise. Every other configuration is trained once, so its differences need a noise floor.
+controls:
+  - name: seed1_yolo26n_640
+    base: baseline_yolo26n_640
+    hypothesis: "Seed-to-seed variation of the baseline recipe (data order, augmentation, initialisation of new layers)."
     overrides:
-      imgsz: 960
-      p2_head: true
-
-  - name: iter_3_sahi_and_wbf_inference
-    base: iter_2_p2_small_object_head
-    hypothesis: "Tiled SAHI inference + Weighted Boxes Fusion improves recall on ultra-small objects in high-res aerial frames for testset-challenge."
-    overrides:
-      sahi_slice_size: 640
-      sahi_overlap: 0.25
-      wbf_iou_thr: 0.55
+      seed: 1
 
 part_5_multi_version_comparison:
   - { name: cmp_yolov8n_640, model: weights/yolov8n.pt, imgsz: 640, epochs: 50, batch: 16 }

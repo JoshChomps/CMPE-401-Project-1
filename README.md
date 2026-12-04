@@ -109,9 +109,9 @@ settings train once ([`results/run_aliases.json`](results/run_aliases.json)). In
 - [x] **Part I:** YOLO26n baseline (+ YOLO11n reference baseline), 50 epochs at 640 px
 - [x] **Part II:** Train-vs-val loss analysis and fitting diagnosis for both baselines
 - [x] **Part III, round 1:** Controlled inference-time experiments on YOLO26n (NMS vs. NMS-free head vs. hybrid)
-- [ ] **Part III, round 2:** Training ablations (model scale, resolution, augmentation, optimizer, LR schedule, epochs) — queued
+- [x] **Part III, round 2 (started):** Optimizer (SGD vs. MuSGD) done; model scale and resolution queued, plus a seed-noise control
 - [x] **Part IV, cycle 1:** Tiled (slicing-aided) inference, with bootstrap confidence intervals
-- [ ] **Part IV, cycles 2–3:** Regularization and a stride-4 P2 head — queued
+- [ ] **Part IV, cycle 2:** Stride-4 P2 head vs. a matched control (same partial weight transfer) — queued
 - [x] **Part V:** YOLO26n vs. YOLO11n vs. YOLOv8n: accuracy with bootstrap CIs, GPU latency, size, confusion matrices
 - [ ] **Part V extension:** `s`-scale comparison (YOLO26s vs. YOLO11s) — queued
 - [ ] **Competition:** `test-challenge` submission (VisDrone-format export implemented in `predict_eval.py --export`)
@@ -209,23 +209,29 @@ to the intuition that an NMS-free head is the answer to crowds. A light NMS on t
 AP gain and halves the duplicates. **Conclusion:** for COCO-style AP (the competition metric) use the NMS-free
 head with light NMS; for a fixed-threshold deployment, the default NMS path is slightly better.
 
-### Round 2 (queued): training ablations
+### Round 2 (in progress): training ablations
 
 One variable per comparison, everything else fixed ([`configs/experiments.yaml`](configs/experiments.yaml)):
 
 | Axis | Settings | Status |
 | :--- | :--- | :--- |
-| Model scale | YOLO26 n / s / m at 640 | n done; s, m queued |
-| Input resolution | YOLO26s at 640 / 960 / 1280 | queued |
-| Augmentation | mosaic + MixUp 0.15 vs. default vs. reduced mosaic (YOLO26s, 960) | queued |
-| Optimizer | SGD vs. MuSGD (YOLO26n, 640) | queued |
-| LR schedule / horizon | cosine vs. linear, `lr0` 0.01 vs. 0.005, 50 vs. 100 epochs | queued |
+| Optimizer | SGD vs. MuSGD (YOLO26n, 640) | done: MuSGD 0.180 vs. 0.176 mAP50-95, COCO AP 0.176 vs. 0.171 (single seed; see noise control) |
+| Training noise | YOLO26n baseline, seed 42 vs. seed 1 | queued: the noise floor every single-seed difference is judged against |
+| Model scale | YOLO26 n / s / m at 640 | n done; s training; m queued |
+| Input resolution | YOLO26s at 640 / 960 | queued |
+
+Pruned on purpose: augmentation, LR-schedule and horizon variants (cosine vs. linear, `lr0` 0.005, 100 epochs) and
+1280 px were dropped from the queue. They are single-seed ablations with small expected effects or a 13–14 h cost,
+and Part II showed the bottleneck is resolution and capacity, not optimisation. They remain defined in
+`configs/experiments.yaml`.
 
 **Design corrections found while building the matrix** (each would have silently invalidated an experiment):
 Ultralytics `copy_paste` only pastes instance *segments*, so on box-only VisDrone labels it is a no-op (replaced
 by MixUp). `optimizer=auto` ignores `lr0` and switches between AdamW (`lr=0.000714`) and MuSGD by iteration
 count, which would have confounded the LR and epoch ablations (every run now pins SGD). The default
-`max_det=300` caps recall on images with up to 461 objects (raised to 1,000).
+`max_det=300` caps recall on images with up to 461 objects (raised to 1,000). Ultralytics' `.load()` transfers
+weights by layer index and shape, so for the P2 model it copied 12 pretrained tensors into semantically different
+layers whose sub-tensor shapes happened to agree (now replaced by an explicit, verified prefix transfer).
 
 ---
 
@@ -280,14 +286,16 @@ and the resolution ablation address.
 *Blue: true positive, orange: false positive, aqua: missed object, grey: ignored region. The lower row zooms on
 the densest 400×400 px window.*
 
-### Cycles 2–3 (queued)
+### Cycle 2 (queued): stride-4 P2 head
 
-- **Regularization and overfitting control** (`iter_1_regularization_control`): weight decay, MixUp, longer
-  warm-up and mosaic schedule. Part II found no overfitting at `n` scale, so this cycle is re-targeted at the `s`
-  model once its curves are in.
-- **Stride-4 P2 head** (`iter_2_p2_small_object_head`): Ultralytics' `yolo26s-p2.yaml` at 960 px. Only the
-  backbone transfers from pretrained weights (360 of 902 tensors); the re-indexed neck and heads train from
-  scratch.
+`iter_2_p2_small_object_head` (Ultralytics' `yolo26s-p2.yaml`) against `iter_2_p2_control` (`yolo26s.yaml`), both
+at 640 px. The P2 architecture inserts layers, so only layers 0–16 (backbone and the shared top-down path) can carry
+pretrained weights. Comparing it with a fully pretrained YOLO26s would test "P2 head + re-initialised neck". The
+control therefore gets the identical transfer (layers 0–16, 290 weight tensors, checked inside the trainer) and
+trains the rest from scratch, so the P2 head is the only difference.
+
+A regularization cycle (`iter_1_regularization_control`) is deferred: Part II found no overfitting, so it would
+target a problem the models do not have. It is re-enabled only if the larger models' curves show a widening gap.
 
 ---
 

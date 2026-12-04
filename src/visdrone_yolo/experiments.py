@@ -14,7 +14,7 @@ EXPERIMENTS_FILE: Path = CONFIGS_DIR / "experiments.yaml"
 # Keys that document an experiment but are not Ultralytics training arguments.
 METADATA_KEYS = {"name", "notes", "hypothesis", "base", "overrides"}
 # Keys consumed by later pipeline stages (architecture swaps, tiled inference) rather than model.train().
-PIPELINE_KEYS = {"p2_head", "sahi_slice_size", "sahi_overlap", "wbf_iou_thr"}
+PIPELINE_KEYS = {"p2_head", "transfer_layers", "sahi_slice_size", "sahi_overlap", "wbf_iou_thr"}
 
 
 def _iter_entries(node: Any):
