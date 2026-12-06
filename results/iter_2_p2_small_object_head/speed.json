@@ -1,0 +1,57 @@
+{
+  "run": "iter_2_p2_small_object_head",
+  "imgsz": 640,
+  "batch": 1,
+  "images": 220,
+  "warmup": 20,
+  "conf": 0.25,
+  "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "torch": "2.11.0+cu128",
+  "modes": {
+    "full_fp32_nmsfree": {
+      "end_to_end_ms": 15.94,
+      "images_timed": 200,
+      "preprocess_ms": 0.91,
+      "inference_ms": 10.69,
+      "postprocess_ms": 0.43,
+      "model_ms": 12.03,
+      "fps_model": 83.1,
+      "fps_end_to_end": 62.7
+    },
+    "full_fp16_nmsfree": {
+      "end_to_end_ms": 16.82,
+      "images_timed": 200,
+      "preprocess_ms": 0.91,
+      "inference_ms": 11.33,
+      "postprocess_ms": 0.43,
+      "model_ms": 12.67,
+      "fps_model": 78.9,
+      "fps_end_to_end": 59.5
+    },
+    "tiled640_fp16_nmsfree": {
+      "end_to_end_ms": 41.54,
+      "images_timed": 200,
+      "fps_end_to_end": 24.1
+    },
+    "full_fp32_nms": {
+      "end_to_end_ms": 16.67,
+      "images_timed": 200,
+      "preprocess_ms": 0.92,
+      "inference_ms": 10.63,
+      "postprocess_ms": 1.17,
+      "model_ms": 12.72,
+      "fps_model": 78.6,
+      "fps_end_to_end": 60.0
+    },
+    "full_fp16_nms": {
+      "end_to_end_ms": 18.4,
+      "images_timed": 200,
+      "preprocess_ms": 0.94,
+      "inference_ms": 12.18,
+      "postprocess_ms": 1.24,
+      "model_ms": 14.36,
+      "fps_model": 69.6,
+      "fps_end_to_end": 54.3
+    }
+  }
+}

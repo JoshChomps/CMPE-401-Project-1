@@ -1,0 +1,229 @@
+{
+  "split": "val",
+  "images": 548,
+  "replicates": 1000,
+  "protocol": "official ignored regions",
+  "sets": {
+    "iter_2_p2_control:full": {
+      "AP": {
+        "value": 0.2246,
+        "ci95": [
+          0.2162,
+          0.2355
+        ]
+      },
+      "AP50": {
+        "value": 0.4004,
+        "ci95": [
+          0.3884,
+          0.4147
+        ]
+      },
+      "AP_small": {
+        "value": 0.1334,
+        "ci95": [
+          0.1266,
+          0.143
+        ]
+      }
+    },
+    "iter_2_p2_small_object_head:full": {
+      "AP": {
+        "value": 0.2382,
+        "ci95": [
+          0.2289,
+          0.2492
+        ]
+      },
+      "AP50": {
+        "value": 0.423,
+        "ci95": [
+          0.4099,
+          0.4372
+        ]
+      },
+      "AP_small": {
+        "value": 0.1503,
+        "ci95": [
+          0.1427,
+          0.1616
+        ]
+      }
+    },
+    "iter_2_p2_small_object_head:full_nmsfree": {
+      "AP": {
+        "value": 0.2288,
+        "ci95": [
+          0.2201,
+          0.2393
+        ]
+      },
+      "AP50": {
+        "value": 0.3953,
+        "ci95": [
+          0.383,
+          0.4091
+        ]
+      },
+      "AP_small": {
+        "value": 0.144,
+        "ci95": [
+          0.136,
+          0.1548
+        ]
+      }
+    },
+    "iter_2_p2_control:full_nmsfree": {
+      "AP": {
+        "value": 0.2244,
+        "ci95": [
+          0.2158,
+          0.2352
+        ]
+      },
+      "AP50": {
+        "value": 0.3935,
+        "ci95": [
+          0.3811,
+          0.4073
+        ]
+      },
+      "AP_small": {
+        "value": 0.1352,
+        "ci95": [
+          0.1281,
+          0.1444
+        ]
+      }
+    },
+    "scale_yolo26s_640:full": {
+      "AP": {
+        "value": 0.2396,
+        "ci95": [
+          0.2304,
+          0.2508
+        ]
+      },
+      "AP50": {
+        "value": 0.418,
+        "ci95": [
+          0.4053,
+          0.4319
+        ]
+      },
+      "AP_small": {
+        "value": 0.1458,
+        "ci95": [
+          0.1382,
+          0.1566
+        ]
+      }
+    }
+  },
+  "differences_vs_reference": {
+    "iter_2_p2_small_object_head:full": {
+      "AP": {
+        "delta": 0.0136,
+        "ci95": [
+          0.0097,
+          0.017
+        ],
+        "p_delta_le_0": 0.0
+      },
+      "AP50": {
+        "delta": 0.0225,
+        "ci95": [
+          0.0172,
+          0.0273
+        ],
+        "p_delta_le_0": 0.0
+      },
+      "AP_small": {
+        "delta": 0.0168,
+        "ci95": [
+          0.0121,
+          0.0216
+        ],
+        "p_delta_le_0": 0.0
+      }
+    },
+    "iter_2_p2_small_object_head:full_nmsfree": {
+      "AP": {
+        "delta": 0.0042,
+        "ci95": [
+          0.0004,
+          0.0081
+        ],
+        "p_delta_le_0": 0.013
+      },
+      "AP50": {
+        "delta": -0.0051,
+        "ci95": [
+          -0.0105,
+          0.0005
+        ],
+        "p_delta_le_0": 0.963
+      },
+      "AP_small": {
+        "delta": 0.0106,
+        "ci95": [
+          0.0057,
+          0.0155
+        ],
+        "p_delta_le_0": 0.0
+      }
+    },
+    "iter_2_p2_control:full_nmsfree": {
+      "AP": {
+        "delta": -0.0001,
+        "ci95": [
+          -0.0021,
+          0.0015
+        ],
+        "p_delta_le_0": 0.639
+      },
+      "AP50": {
+        "delta": -0.007,
+        "ci95": [
+          -0.0104,
+          -0.004
+        ],
+        "p_delta_le_0": 1.0
+      },
+      "AP_small": {
+        "delta": 0.0017,
+        "ci95": [
+          -0.0007,
+          0.004
+        ],
+        "p_delta_le_0": 0.07
+      }
+    },
+    "scale_yolo26s_640:full": {
+      "AP": {
+        "delta": 0.015,
+        "ci95": [
+          0.0114,
+          0.0179
+        ],
+        "p_delta_le_0": 0.0
+      },
+      "AP50": {
+        "delta": 0.0176,
+        "ci95": [
+          0.0126,
+          0.0221
+        ],
+        "p_delta_le_0": 0.0
+      },
+      "AP_small": {
+        "delta": 0.0124,
+        "ci95": [
+          0.0085,
+          0.0171
+        ],
+        "p_delta_le_0": 0.0
+      }
+    }
+  }
+}
