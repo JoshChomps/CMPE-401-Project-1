@@ -1,0 +1,94 @@
+{
+  "split": "test-challenge",
+  "images": 1580,
+  "conf_threshold": 0.25,
+  "models": [
+    "scale_yolo26m_640:tiled640_o25_wbf",
+    "res_yolo26s_960:tiled960_o25_wbf"
+  ],
+  "consensus": {
+    "model_a_boxes": 93835,
+    "model_a_matched_in_b": 67381,
+    "model_a_agreement_rate": 0.7181,
+    "model_b_boxes": 87324,
+    "model_b_matched_in_a": 66619,
+    "model_b_agreement_rate": 0.7629,
+    "combined_iou50_agreement": 0.7397
+  },
+  "detections_per_image": {
+    "fused_mean": 53.3,
+    "fused_median": 39.0,
+    "fused_p90": 112.1,
+    "fused_max": 386,
+    "fused_empty_images": 1
+  },
+  "fused_score_quantiles": {
+    "p10": 0.001,
+    "p25": 0.0023,
+    "p50": 0.0074,
+    "p75": 0.0287,
+    "p90": 0.1218
+  },
+  "class_distribution_pct": {
+    "pedestrian": {
+      "pred_count": 27817,
+      "pred_pct": 33.03,
+      "val_gt_pct": 22.82,
+      "test_dev_gt_pct": 27.97
+    },
+    "people": {
+      "pred_count": 3745,
+      "pred_pct": 4.45,
+      "val_gt_pct": 13.22,
+      "test_dev_gt_pct": 8.49
+    },
+    "bicycle": {
+      "pred_count": 2128,
+      "pred_pct": 2.53,
+      "val_gt_pct": 3.32,
+      "test_dev_gt_pct": 1.73
+    },
+    "car": {
+      "pred_count": 25663,
+      "pred_pct": 30.47,
+      "val_gt_pct": 36.29,
+      "test_dev_gt_pct": 37.38
+    },
+    "van": {
+      "pred_count": 4963,
+      "pred_pct": 5.89,
+      "val_gt_pct": 5.1,
+      "test_dev_gt_pct": 7.68
+    },
+    "truck": {
+      "pred_count": 5253,
+      "pred_pct": 6.24,
+      "val_gt_pct": 1.94,
+      "test_dev_gt_pct": 3.54
+    },
+    "tricycle": {
+      "pred_count": 3367,
+      "pred_pct": 4.0,
+      "val_gt_pct": 2.7,
+      "test_dev_gt_pct": 0.71
+    },
+    "awning-tricycle": {
+      "pred_count": 1389,
+      "pred_pct": 1.65,
+      "val_gt_pct": 1.37,
+      "test_dev_gt_pct": 0.8
+    },
+    "bus": {
+      "pred_count": 907,
+      "pred_pct": 1.08,
+      "val_gt_pct": 0.65,
+      "test_dev_gt_pct": 3.91
+    },
+    "motor": {
+      "pred_count": 8980,
+      "pred_pct": 10.66,
+      "val_gt_pct": 12.61,
+      "test_dev_gt_pct": 7.78
+    }
+  }
+}

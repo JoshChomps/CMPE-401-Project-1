@@ -38,6 +38,7 @@ def main() -> None:
     p.add_argument("--weights", default="best.pt")
     p.add_argument("--imgsz", type=int, help="Full-image inference size (default: training imgsz)")
     p.add_argument("--conf", type=float, default=0.001)
+    p.add_argument("--iou", type=float, default=None, help="NMS IoU threshold (default: Ultralytics predict 0.5)")
     p.add_argument("--max-det", type=int, default=1000)
     p.add_argument("--nms-free", action="store_true", help="Use YOLO26's NMS-free one-to-one head")
     p.add_argument("--tta", action="store_true", help="Ultralytics flip/scale test-time augmentation")
@@ -59,7 +60,8 @@ def main() -> None:
     run_dir = RUNS_DIR / args.run
     imgsz = args.imgsz or int(yaml.safe_load((run_dir / "args.yaml").read_text(encoding="utf-8"))["imgsz"])
     model = YOLO(str(run_dir / "weights" / args.weights))
-    kw = {**predict_kwargs(imgsz, args.conf, args.max_det, args.nms_free, args.tta, args.half), "device": args.device}
+    kw = {**predict_kwargs(imgsz, args.conf, args.max_det, args.nms_free, args.tta, args.half, iou=args.iou),
+          "device": args.device}
     set_multi_label_nms(not args.single_label)
 
     tag = "full" if not args.tiled else f"tiled{args.tiled}_o{int(args.overlap * 100)}_{args.merge}"
@@ -67,6 +69,8 @@ def main() -> None:
     tag += "_single" if args.single_label else ""
     tag += "_tta" if args.tta else ""
     tag += "_nofull" if args.tiled and args.no_full_pass else ""
+    tag += f"_iou{int(round(args.iou * 100))}" if args.iou is not None else ""
+    tag += f"_miou{int(round(args.merge_iou * 100))}" if args.tiled and abs(args.merge_iou - 0.55) > 1e-6 else ""
     tag += f"_{imgsz}" if args.imgsz else ""
     tag += f"_first{args.limit}" if args.limit else ""
 
@@ -92,9 +96,11 @@ def main() -> None:
         rows: dict[int, list[str]] = {i: [] for i in range(len(paths))}
         for d in predictions:
             x, y, w, h = d["bbox"]
+            if round(w, 1) <= 0.0 or round(h, 1) <= 0.0:
+                continue
             rows[d["image_id"]].append(f"{x:.1f},{y:.1f},{w:.1f},{h:.1f},{d['score']:.4f},{d['category_id'] + 1},-1,-1")
         for i, path in enumerate(paths):
-            (out / f"{path.stem}.txt").write_text("\n".join(rows[i]) + "\n", encoding="utf-8")
+            (out / f"{path.stem}.txt").write_text("\n".join(rows[i]) + ("\n" if rows[i] else ""), encoding="utf-8")
         print(f"[ok] submission zip: {shutil.make_archive(str(out), 'zip', out)}")
 
     if args.split == "test-challenge":
@@ -110,6 +116,7 @@ def main() -> None:
         coco_evaluate.__globals__["load_ground_truth"] = ev.load_ground_truth
     report = {
         "run": args.run, "split": args.split, "tag": tag, "imgsz": imgsz, "conf": args.conf,
+        "iou": args.iou, "merge_iou": args.merge_iou if args.tiled else None,
         "ms_per_image_end_to_end": round(ms_per_img, 1),
         "coco": coco_evaluate(predictions, args.split, official=False, max_det=args.max_det),
         "official": coco_evaluate(predictions, args.split, official=True, max_det=args.max_det),

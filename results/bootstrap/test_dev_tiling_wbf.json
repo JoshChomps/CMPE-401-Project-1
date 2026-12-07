@@ -1,0 +1,139 @@
+{
+  "split": "test",
+  "images": 1610,
+  "clusters": 1610,
+  "cluster_seq": false,
+  "replicates": 1000,
+  "protocol": "official ignored regions",
+  "sets": {
+    "baseline_yolo26n_640:full": {
+      "AP": {
+        "value": 0.1472,
+        "ci95": [
+          0.1421,
+          0.1536
+        ]
+      },
+      "AP50": {
+        "value": 0.2739,
+        "ci95": [
+          0.2652,
+          0.2858
+        ]
+      },
+      "AP_small": {
+        "value": 0.0652,
+        "ci95": [
+          0.0618,
+          0.0705
+        ]
+      }
+    },
+    "baseline_yolo26n_640:tiled640_o25_nms": {
+      "AP": {
+        "value": 0.1959,
+        "ci95": [
+          0.1903,
+          0.203
+        ]
+      },
+      "AP50": {
+        "value": 0.3517,
+        "ci95": [
+          0.3425,
+          0.3632
+        ]
+      },
+      "AP_small": {
+        "value": 0.1163,
+        "ci95": [
+          0.1118,
+          0.1234
+        ]
+      }
+    },
+    "baseline_yolo26n_640:tiled640_o25_wbf": {
+      "AP": {
+        "value": 0.1992,
+        "ci95": [
+          0.1935,
+          0.2064
+        ]
+      },
+      "AP50": {
+        "value": 0.3542,
+        "ci95": [
+          0.3451,
+          0.3662
+        ]
+      },
+      "AP_small": {
+        "value": 0.1184,
+        "ci95": [
+          0.1139,
+          0.1258
+        ]
+      }
+    }
+  },
+  "differences_vs_reference": {
+    "baseline_yolo26n_640:tiled640_o25_nms": {
+      "AP": {
+        "delta": 0.0487,
+        "ci95": [
+          0.0457,
+          0.0524
+        ],
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.0
+      },
+      "AP50": {
+        "delta": 0.0777,
+        "ci95": [
+          0.0721,
+          0.0829
+        ],
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.0
+      },
+      "AP_small": {
+        "delta": 0.0511,
+        "ci95": [
+          0.0474,
+          0.0552
+        ],
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.0
+      }
+    },
+    "baseline_yolo26n_640:tiled640_o25_wbf": {
+      "AP": {
+        "delta": 0.052,
+        "ci95": [
+          0.049,
+          0.0556
+        ],
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.0
+      },
+      "AP50": {
+        "delta": 0.0803,
+        "ci95": [
+          0.0744,
+          0.0855
+        ],
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.0
+      },
+      "AP_small": {
+        "delta": 0.0532,
+        "ci95": [
+          0.0496,
+          0.0575
+        ],
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.0
+      }
+    }
+  }
+}

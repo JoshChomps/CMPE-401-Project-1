@@ -1,0 +1,150 @@
+{
+  "name": "m640wbf_s960wbf_i60",
+  "split": "val",
+  "preds": [
+    "scale_yolo26m_640:tiled640_o25_wbf",
+    "res_yolo26s_960:tiled960_o25_wbf"
+  ],
+  "weights": [
+    1.0,
+    1.0
+  ],
+  "iou_thr": 0.6,
+  "max_det": 1000,
+  "coco": {
+    "protocol": "coco_all_boxes",
+    "max_det": 1000,
+    "n_predictions": 495370,
+    "n_gt": 38759,
+    "AP": 0.3538,
+    "AP50": 0.5702,
+    "AP75": 0.3636,
+    "AP_small": 0.2591,
+    "AP_medium": 0.4719,
+    "AP_large": 0.6124,
+    "AR_1": 0.1345,
+    "AR_10": 0.3947,
+    "AR_100": 0.5482,
+    "AR_1000": 0.5544,
+    "per_class": {
+      "pedestrian": {
+        "AP": 0.3559,
+        "AP50": 0.7012,
+        "AP_small": 0.3251
+      },
+      "people": {
+        "AP": 0.2194,
+        "AP50": 0.5214,
+        "AP_small": 0.2062
+      },
+      "bicycle": {
+        "AP": 0.1792,
+        "AP50": 0.3568,
+        "AP_small": 0.1389
+      },
+      "car": {
+        "AP": 0.65,
+        "AP50": 0.8932,
+        "AP_small": 0.4972
+      },
+      "van": {
+        "AP": 0.4375,
+        "AP50": 0.5943,
+        "AP_small": 0.278
+      },
+      "truck": {
+        "AP": 0.3734,
+        "AP50": 0.5296,
+        "AP_small": 0.1524
+      },
+      "tricycle": {
+        "AP": 0.2752,
+        "AP50": 0.4612,
+        "AP_small": 0.2192
+      },
+      "awning-tricycle": {
+        "AP": 0.1597,
+        "AP50": 0.2452,
+        "AP_small": 0.1308
+      },
+      "bus": {
+        "AP": 0.5579,
+        "AP50": 0.7367,
+        "AP_small": 0.3469
+      },
+      "motor": {
+        "AP": 0.3297,
+        "AP50": 0.6628,
+        "AP_small": 0.2967
+      }
+    }
+  },
+  "official": {
+    "protocol": "visdrone_official_ignore_regions",
+    "max_det": 1000,
+    "n_predictions": 440123,
+    "n_gt": 38609,
+    "AP": 0.3608,
+    "AP50": 0.5838,
+    "AP75": 0.3698,
+    "AP_small": 0.2712,
+    "AP_medium": 0.4748,
+    "AP_large": 0.6124,
+    "AR_1": 0.1359,
+    "AR_10": 0.3993,
+    "AR_100": 0.5508,
+    "AR_1000": 0.5557,
+    "per_class": {
+      "pedestrian": {
+        "AP": 0.3654,
+        "AP50": 0.7245,
+        "AP_small": 0.3352
+      },
+      "people": {
+        "AP": 0.2238,
+        "AP50": 0.5334,
+        "AP_small": 0.211
+      },
+      "bicycle": {
+        "AP": 0.1856,
+        "AP50": 0.3712,
+        "AP_small": 0.1444
+      },
+      "car": {
+        "AP": 0.6559,
+        "AP50": 0.9026,
+        "AP_small": 0.5109
+      },
+      "van": {
+        "AP": 0.4409,
+        "AP50": 0.5998,
+        "AP_small": 0.2841
+      },
+      "truck": {
+        "AP": 0.3782,
+        "AP50": 0.5382,
+        "AP_small": 0.1594
+      },
+      "tricycle": {
+        "AP": 0.2788,
+        "AP50": 0.4689,
+        "AP_small": 0.2233
+      },
+      "awning-tricycle": {
+        "AP": 0.1638,
+        "AP50": 0.2516,
+        "AP_small": 0.1373
+      },
+      "bus": {
+        "AP": 0.5749,
+        "AP50": 0.7606,
+        "AP_small": 0.3971
+      },
+      "motor": {
+        "AP": 0.3402,
+        "AP50": 0.687,
+        "AP_small": 0.3096
+      }
+    }
+  }
+}

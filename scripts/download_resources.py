@@ -116,11 +116,18 @@ def convert_visdrone_annotation(
         if score == 0 or category < 1 or category > 10 or w <= 0 or h <= 0:
             continue
 
+        # Clip corners to image bounds before normalizing, matching evaluation.py.
+        x0 = max(x, 0.0)
+        y0 = max(y, 0.0)
+        x1 = min(x + w, float(img_width))
+        y1 = min(y + h, float(img_height))
+        if x1 <= x0 or y1 <= y0:
+            continue
         cls_id = category - 1
-        x_center = _clamp01((x + w * 0.5) * inv_w)
-        y_center = _clamp01((y + h * 0.5) * inv_h)
-        w_norm = _clamp01(w * inv_w)
-        h_norm = _clamp01(h * inv_h)
+        x_center = _clamp01(((x0 + x1) * 0.5) * inv_w)
+        y_center = _clamp01(((y0 + y1) * 0.5) * inv_h)
+        w_norm = _clamp01((x1 - x0) * inv_w)
+        h_norm = _clamp01((y1 - y0) * inv_h)
         if w_norm <= 0.0 or h_norm <= 0.0:
             continue
 

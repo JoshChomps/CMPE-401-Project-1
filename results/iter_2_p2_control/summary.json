@@ -1,6 +1,6 @@
 {
   "run": "iter_2_p2_control",
-  "model": "yolo26s.yaml",
+  "model": "yolo26s (partial)",
   "settings": {
     "imgsz": 640,
     "epochs": 50,
@@ -15,6 +15,8 @@
     "seed": 42
   },
   "train_hours": 2.022,
+  "train_hours_uncontrolled": false,
+  "colab": false,
   "best_epoch": 49,
   "best": {
     "mAP@0.50": 0.3879,
@@ -35,11 +37,13 @@
     "final_train_total_loss": 2.972,
     "final_val_total_loss": 3.1302,
     "final_gap_val_minus_train": 0.1582,
+    "final_cls_gap_val_minus_train": 0.1301,
     "mAP50_95_gain_last_20pct": 0.004,
     "train_loss_drop_last_20pct": 0.0333,
+    "val_loss_drop_last_20pct": 0.0073,
     "close_mosaic_epoch": 40,
     "findings": [
-      "converging normally: val loss at or near its minimum, no clear over/underfitting"
+      "mild generalization plateau: val loss flattened (0.7% drop over last 10 epochs) while train loss fell 3.3% (cls gap +0.13)"
     ],
     "caveat": "train losses are measured on augmented (mosaic) batches and val losses on clean images, so the absolute gap is biased; trends (val rising vs train falling) are what diagnose fitting."
   }

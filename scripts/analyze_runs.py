@@ -19,6 +19,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import yaml
 
@@ -58,6 +59,12 @@ def diagnose(df: pd.DataFrame, comps: list[str], close_mosaic_epoch: int | None)
     tail = min(len(df), max(2, len(df) // 5))
     map_tail_gain = float(df["metrics/mAP50-95(B)"].iloc[-1] - df["metrics/mAP50-95(B)"].iloc[-tail])
     train_tail_drop = float(1 - train_total.iloc[-1] / train_total.iloc[-tail])
+    val_tail_drop = float(1 - val_total.iloc[-1] / val_total.iloc[-tail])
+    cls_gap = (
+        float(df["val/cls_loss"].iloc[-1] - df["train/cls_loss"].iloc[-1])
+        if "val/cls_loss" in df.columns and "train/cls_loss" in df.columns
+        else 0.0
+    )
 
     findings = []
     if len(df) < 5:
@@ -79,6 +86,11 @@ def diagnose(df: pd.DataFrame, comps: list[str], close_mosaic_epoch: int | None)
             "plateau without overfitting: both losses flat at the end. If absolute mAP is low this points to "
             "underfitting (capacity / input resolution), not too little training"
         )
+    elif val_rise <= OVERFIT_RISE and val_tail_drop < 0.01 and train_tail_drop > 0.03 and cls_gap > 0.12:
+        findings.append(
+            f"mild generalization plateau: val loss flattened ({val_tail_drop:.1%} drop over last {tail} epochs) "
+            f"while train loss fell {train_tail_drop:.1%} (cls gap {cls_gap:+.2f})"
+        )
     if not findings:
         findings.append("converging normally: val loss at or near its minimum, no clear over/underfitting")
 
@@ -89,8 +101,10 @@ def diagnose(df: pd.DataFrame, comps: list[str], close_mosaic_epoch: int | None)
         "final_train_total_loss": round(float(train_total.iloc[-1]), 4),
         "final_val_total_loss": round(float(val_total.iloc[-1]), 4),
         "final_gap_val_minus_train": round(float(val_total.iloc[-1] - train_total.iloc[-1]), 4),
+        "final_cls_gap_val_minus_train": round(cls_gap, 4),
         "mAP50_95_gain_last_20pct": round(map_tail_gain, 4),
         "train_loss_drop_last_20pct": round(train_tail_drop, 4),
+        "val_loss_drop_last_20pct": round(val_tail_drop, 4),
         "close_mosaic_epoch": close_mosaic_epoch,
         "findings": findings,
         "caveat": "train losses are measured on augmented (mosaic) batches and val losses on clean images, "
@@ -109,8 +123,9 @@ def _style(ax, title: str) -> None:
 
 def _mark_close_mosaic(ax, epoch: int | None) -> None:
     if epoch:
-        ax.axvline(epoch, color="0.55", linewidth=0.8, linestyle=":")
-        ax.text(epoch, ax.get_ylim()[1], " mosaic off", fontsize=7, color="0.4", va="top")
+        x = epoch + 0.5  # mosaic is still on at `epoch` and switches off entering `epoch + 1`
+        ax.axvline(x, color="0.55", linewidth=0.8, linestyle=":")
+        ax.text(x, ax.get_ylim()[1], " mosaic off", fontsize=7, color="0.4", va="top")
 
 
 def plot_losses(df: pd.DataFrame, comps: list[str], name: str, cm_epoch: int | None, out: Path) -> None:
@@ -148,27 +163,37 @@ def plot_metrics(df: pd.DataFrame, name: str, cm_epoch: int | None, out: Path) -
     plt.close(fig)
 
 
-def training_hours(df: pd.DataFrame) -> float | None:
-    """Total training time. Ultralytics restarts the cumulative `time` column when a run is resumed,
-    so add the last value of every segment before each reset."""
+def training_hours(df: pd.DataFrame) -> tuple[float | None, bool]:
+    """Total training time and whether resumes/sleep spikes made it uncontrolled.
+
+    Ultralytics restarts the cumulative `time` column when a run is resumed, so add the last value of
+    every segment before each reset.
+    """
     if "time" not in df:
-        return None
+        return None, False
     t = df["time"].to_numpy(dtype=float)
     resets = [i for i in range(1, len(t)) if t[i] < t[i - 1]]
-    return round((t[-1] + sum(t[i - 1] for i in resets)) / 3600, 3)
+    deltas = [t[i] - t[i - 1] for i in range(1, len(t)) if t[i] >= t[i - 1]]
+    med = float(np.median(deltas)) if deltas else 0.0
+    spike = bool(med > 0 and any(d > 3.0 * med for d in deltas))
+    total_h = round((t[-1] + sum(t[i - 1] for i in resets)) / 3600, 3)
+    return total_h, bool(resets or spike)
 
 
 def model_name(run: str, args: dict) -> str:
-    """Starting weights. After a resume, args.yaml records the run's own last.pt instead."""
-    name = Path(str(args["model"])).name
-    if name in ("last.pt", "best.pt"):
-        try:
-            from visdrone_yolo.experiments import resolve_experiment
+    """Resolve human-readable architecture label from experiments.yaml (preserving P2/partial tags)."""
+    try:
+        from visdrone_yolo.experiments import resolve_experiment
 
-            return Path(resolve_experiment(run)["model"]).name
-        except KeyError:
-            pass
-    return name
+        exp = resolve_experiment(run)
+        stem = Path(str(exp["model"])).stem
+        if exp.get("p2_head"):
+            return f"{stem}-p2"
+        if exp.get("transfer_layers"):
+            return f"{stem} (partial)"
+        return Path(str(exp["model"])).name
+    except KeyError:
+        return Path(str(args["model"])).name
 
 
 def analyze(run_dir: Path, out_root: Path) -> dict:
@@ -185,12 +210,15 @@ def analyze(run_dir: Path, out_root: Path) -> dict:
 
     best = df["metrics/mAP50-95(B)"].idxmax()
     pick = lambda row: {label: round(float(df.loc[row, col]), 4) for col, label in METRICS.items()}  # noqa: E731
+    hours, uncontrolled = training_hours(df)
     summary = {
         "run": name,
         "model": model_name(name, args),
         "settings": {k: args.get(k) for k in ("imgsz", "epochs", "batch", "optimizer", "lr0", "cos_lr",
                                                 "mosaic", "mixup", "close_mosaic", "weight_decay", "seed")},
-        "train_hours": training_hours(df),
+        "train_hours": hours,
+        "train_hours_uncontrolled": uncontrolled,
+        "colab": (run_dir / "colab_sessions.txt").exists(),
         "best_epoch": int(df.loc[best, "epoch"]),
         "best": pick(best),
         "final": pick(df.index[-1]),
@@ -205,11 +233,21 @@ def markdown_table(summaries: list[dict]) -> str:
     rows = [head, "|" + "---|" * 12]
     for s in summaries:
         b, st = s["best"], s["settings"]
+        hrs = f"{s['train_hours']}"
+        tags = []
+        if s.get("colab"):
+            tags.append("T4")
+        if s.get("train_hours_uncontrolled"):
+            tags.append("*")
+        if tags:
+            hrs += " (" + ",".join(tags) + ")"
         rows.append(
             f"| {s['run']} | {s['model']} | {st['imgsz']} | {s['diagnosis']['epochs_run']} | {st['batch']} | "
             f"{b['mAP@0.50']:.3f} | {b['mAP@0.50:0.95']:.3f} | {b['Precision']:.3f} | {b['Recall']:.3f} | "
-            f"{s['best_epoch']} | {s['train_hours']} | {s['diagnosis']['findings'][0].split(':')[0]} |"
+            f"{s['best_epoch']} | {hrs} | {s['diagnosis']['findings'][0].split(':')[0]} |"
         )
+    rows.append("")
+    rows.append("*`T4`: trained on Google Colab Tesla T4 (all others on local RTX 4060). `*`: wall-clock hours include watchdog pauses/resumes or system sleep spikes.*")
     return "\n".join(rows) + "\n"
 
 

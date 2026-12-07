@@ -4,8 +4,9 @@ Tiled inference (the SAHI idea, implemented here so tiles run as GPU batches and
   * cut the full-resolution image into slice x slice tiles with fractional overlap and predict each tile at
     imgsz = slice, i.e. at native pixel scale instead of downscaling a 1400-2000 px frame to 640;
   * optionally add one full-image pass so large objects that span tiles are still found whole;
-  * drop tile boxes that touch an interior tile border: the overlap guarantees that object appears whole in a
-    neighbouring tile, while the clipped fragment would survive IoU-based merging as a false positive;
+  * drop tile boxes that touch an interior tile border: for objects smaller than `overlap * slice_size`
+    (e.g., 160 px for 640 px tiles at 25% overlap), the overlap guarantees the object appears whole in a
+    neighbouring tile, while larger objects rely on the full-frame pass;
   * merge everything per class with NMS or Weighted Boxes Fusion (WBF).
 """
 
@@ -73,11 +74,21 @@ def set_multi_label_nms(enabled: bool) -> None:
     nms.non_max_suppression = functools.partial(original, multi_label=True) if enabled else original
 
 
-def predict_kwargs(imgsz: int, conf: float, max_det: int, nms_free: bool, augment: bool, half: bool) -> dict:
+def predict_kwargs(
+    imgsz: int, conf: float, max_det: int, nms_free: bool, augment: bool, half: bool, iou: float | None = None
+) -> dict:
+    """Build Ultralytics model.predict kwargs.
+
+    Note: Ultralytics BasePredictor defaults to PREDICT_IOU = 0.5 when `iou` is omitted, whereas BaseValidator
+    uses `iou = 0.7`. Pass `iou` explicitly when matching validator NMS behaviour or sweeping NMS thresholds.
+    """
     # nms=None runs YOLO26 through its one-to-many head + NMS (Ultralytics default); nms=False selects the
     # NMS-free one-to-one head. Other families have no one-to-one head and ignore it.
-    return dict(imgsz=imgsz, conf=conf, max_det=max_det, augment=augment, half=half, verbose=False,
-                nms=False if nms_free else None)
+    kw = dict(imgsz=imgsz, conf=conf, max_det=max_det, augment=augment, half=half, verbose=False,
+              nms=False if nms_free else None)
+    if iou is not None:
+        kw["iou"] = iou
+    return kw
 
 
 def tile_origins(length: int, slice_size: int, overlap: float) -> list[int]:
@@ -125,16 +136,26 @@ def nms_merge(det: Detections, iou_thr: float) -> Detections:
     return Detections(det.boxes[keep], det.scores[keep], det.classes[keep])
 
 
-def wbf_merge(det: Detections, iou_thr: float) -> Detections:
-    """Weighted Boxes Fusion per class: cluster boxes by IoU with the running fused box, average coordinates
-    weighted by score. Fused score = mean member score (single model, so no cross-model rescaling)."""
+def wbf_merge(
+    det: Detections, iou_thr: float, score_mode: str = "max", n_models: int | None = None
+) -> Detections:
+    """Weighted Boxes Fusion per class over detections from one or multiple views.
+
+    Coordinates are averaged weighted by confidence score.
+    - For single-model tiled merging (`n_models is None`), `score_mode="max"` keeps the highest member score
+      (and `"noisy_or"` computes `1 - prod(1 - s)`) so adding a weak full-frame detection does not dilute a
+      confident native-resolution tile detection.
+    - When `n_models` is specified, cluster scores follow Solovyev et al. (2019): `sum(scores) / n_models`
+      with at most one contribution counted per slot via `n_models`.
+    """
     out = []
     for c in np.unique(det.classes):
         idx = np.where(det.classes == c)[0]
         idx = idx[np.argsort(-det.scores[idx])]
         fused = np.zeros((len(idx), 4))
         weight = np.zeros(len(idx))  # sum of member scores
-        count = np.zeros(len(idx), int)
+        max_score = np.zeros(len(idx))
+        miss_prob = np.ones(len(idx))
         n = 0
         for i in idx:
             box, score = det.boxes[i], det.scores[i]
@@ -144,9 +165,83 @@ def wbf_merge(det: Detections, iou_thr: float) -> Detections:
                 if ious[j] > iou_thr:
                     fused[j] += box * score
                     weight[j] += score
-                    count[j] += 1
+                    max_score[j] = max(max_score[j], score)
+                    miss_prob[j] *= (1.0 - min(max(score, 0.0), 1.0))
                     continue
-            fused[n], weight[n], count[n] = box * score, score, 1
+            fused[n], weight[n], max_score[n] = box * score, score, score
+            miss_prob[n] = 1.0 - min(max(score, 0.0), 1.0)
             n += 1
-        out.append(Detections(fused[:n] / weight[:n, None], weight[:n] / count[:n], np.full(n, c, int)))
+        if n_models is not None:
+            scores = weight[:n] / float(n_models)
+        elif score_mode == "noisy_or":
+            scores = 1.0 - miss_prob[:n]
+        elif score_mode == "max":
+            scores = max_score[:n]
+        else:
+            raise ValueError(f"Unknown score_mode: {score_mode}")
+        out.append(Detections(fused[:n] / weight[:n, None], scores, np.full(n, c, int)))
+    return Detections.cat(out)
+
+
+def wbf_ensemble(
+    dets_list: list[Detections], weights: list[float] | None = None, iou_thr: float = 0.55
+) -> Detections:
+    """Weighted Boxes Fusion across multiple models (Solovyev et al., 2019).
+
+    Each model's boxes are weighted by `weights[m]`; within a cluster, coordinates are averaged by
+    `w_m * score`, and the fused confidence is `sum(w_m * max_score_from_m) / sum(weights)` (taking each
+    model's highest-scoring box in that cluster so duplicate detections from one model do not inflate score).
+    """
+    n_models = len(dets_list)
+    if n_models == 0:
+        return Detections.empty()
+    if weights is None:
+        weights = [1.0] * n_models
+    if len(weights) != n_models:
+        raise ValueError("weights length must match dets_list length")
+    total_w = float(sum(weights))
+
+    # Flatten (box, score, weighted_score, class, model_idx) across models
+    all_boxes, all_scores, all_classes, all_m = [], [], [], []
+    for m, d in enumerate(dets_list):
+        if len(d.scores):
+            all_boxes.append(d.boxes)
+            all_scores.append(d.scores)
+            all_classes.append(d.classes)
+            all_m.append(np.full(len(d.scores), m, dtype=int))
+    if not all_boxes:
+        return Detections.empty()
+
+    boxes = np.concatenate(all_boxes)
+    scores = np.concatenate(all_scores)
+    classes = np.concatenate(all_classes)
+    models = np.concatenate(all_m)
+    w_arr = np.array(weights, dtype=float)
+
+    out = []
+    for c in np.unique(classes):
+        idx = np.where(classes == c)[0]
+        # Sort by model-weighted confidence descending
+        idx = idx[np.argsort(-(scores[idx] * w_arr[models[idx]]))]
+        fused = np.zeros((len(idx), 4))
+        coord_w = np.zeros(len(idx))
+        best_per_model = np.zeros((len(idx), n_models))
+        n = 0
+        for i in idx:
+            box, s, m = boxes[i], float(scores[i]), int(models[i])
+            ws = s * float(weights[m])
+            if n:
+                ious = box_iou(box[None], fused[:n] / coord_w[:n, None])[0]
+                j = int(np.argmax(ious))
+                if ious[j] > iou_thr:
+                    fused[j] += box * ws
+                    coord_w[j] += ws
+                    if s > best_per_model[j, m]:
+                        best_per_model[j, m] = s
+                    continue
+            fused[n], coord_w[n] = box * ws, ws
+            best_per_model[n, m] = s
+            n += 1
+        fused_scores = (best_per_model[:n] @ w_arr) / total_w
+        out.append(Detections(fused[:n] / coord_w[:n, None], fused_scores, np.full(n, c, int)))
     return Detections.cat(out)

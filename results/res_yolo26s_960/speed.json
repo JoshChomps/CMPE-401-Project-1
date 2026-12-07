@@ -5,53 +5,66 @@
   "images": 220,
   "warmup": 20,
   "conf": 0.25,
+  "max_det": 1000,
+  "merge_iou": 0.55,
+  "multi_label": false,
   "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
   "torch": "2.11.0+cu128",
   "modes": {
-    "full_fp32_nmsfree": {
-      "end_to_end_ms": 24.44,
-      "images_timed": 200,
-      "preprocess_ms": 2.27,
-      "inference_ms": 15.13,
-      "postprocess_ms": 0.76,
-      "model_ms": 18.16,
-      "fps_model": 55.1,
-      "fps_end_to_end": 40.9
-    },
-    "full_fp16_nmsfree": {
-      "end_to_end_ms": 31.06,
-      "images_timed": 200,
-      "preprocess_ms": 3.19,
-      "inference_ms": 18.97,
-      "postprocess_ms": 0.9,
-      "model_ms": 23.06,
-      "fps_model": 43.4,
-      "fps_end_to_end": 32.2
-    },
-    "tiled640_fp16_nmsfree": {
-      "end_to_end_ms": 66.07,
-      "images_timed": 200,
-      "fps_end_to_end": 15.1
-    },
     "full_fp32_nms": {
-      "end_to_end_ms": 24.21,
+      "end_to_end_ms": 47.53,
       "images_timed": 200,
-      "preprocess_ms": 2.12,
-      "inference_ms": 13.05,
-      "postprocess_ms": 1.87,
-      "model_ms": 17.04,
-      "fps_model": 58.7,
-      "fps_end_to_end": 41.3
+      "preprocess_ms": 3.86,
+      "inference_ms": 29.38,
+      "postprocess_ms": 3.59,
+      "model_ms": 37.82,
+      "fps_model": 26.4,
+      "fps_end_to_end": 21.0
     },
     "full_fp16_nms": {
-      "end_to_end_ms": 26.42,
+      "end_to_end_ms": 47.24,
       "images_timed": 200,
-      "preprocess_ms": 2.89,
-      "inference_ms": 14.69,
-      "postprocess_ms": 1.92,
-      "model_ms": 19.5,
-      "fps_model": 51.3,
-      "fps_end_to_end": 37.9
+      "preprocess_ms": 4.96,
+      "inference_ms": 29.69,
+      "postprocess_ms": 3.88,
+      "model_ms": 38.27,
+      "fps_model": 26.1,
+      "fps_end_to_end": 21.2
+    },
+    "tiled640_fp16_nms": {
+      "end_to_end_ms": 112.15,
+      "images_timed": 200,
+      "fps_end_to_end": 8.9
+    },
+    "tiled960_fp16_nms": {
+      "end_to_end_ms": 93.25,
+      "images_timed": 200,
+      "fps_end_to_end": 10.7
+    },
+    "full_fp32_nmsfree": {
+      "end_to_end_ms": 43.35,
+      "images_timed": 200,
+      "preprocess_ms": 3.36,
+      "inference_ms": 28.9,
+      "postprocess_ms": 1.4,
+      "model_ms": 34.53,
+      "fps_model": 29.0,
+      "fps_end_to_end": 23.1
+    },
+    "full_fp16_nmsfree": {
+      "end_to_end_ms": 49.56,
+      "images_timed": 200,
+      "preprocess_ms": 5.48,
+      "inference_ms": 33.42,
+      "postprocess_ms": 1.47,
+      "model_ms": 39.68,
+      "fps_model": 25.2,
+      "fps_end_to_end": 20.2
+    },
+    "tiled640_fp16_nmsfree": {
+      "end_to_end_ms": 100.8,
+      "images_timed": 200,
+      "fps_end_to_end": 9.9
     }
   }
 }

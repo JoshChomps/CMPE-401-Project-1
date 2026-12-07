@@ -15,6 +15,8 @@
     "seed": 1
   },
   "train_hours": 1.269,
+  "train_hours_uncontrolled": false,
+  "colab": false,
   "best_epoch": 48,
   "best": {
     "mAP@0.50": 0.3175,
@@ -35,8 +37,10 @@
     "final_train_total_loss": 3.3553,
     "final_val_total_loss": 3.474,
     "final_gap_val_minus_train": 0.1187,
+    "final_cls_gap_val_minus_train": 0.0984,
     "mAP50_95_gain_last_20pct": 0.0047,
     "train_loss_drop_last_20pct": 0.0326,
+    "val_loss_drop_last_20pct": 0.0109,
     "close_mosaic_epoch": 40,
     "findings": [
       "converging normally: val loss at or near its minimum, no clear over/underfitting"

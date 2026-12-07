@@ -15,6 +15,8 @@
     "seed": 42
   },
   "train_hours": 1.521,
+  "train_hours_uncontrolled": false,
+  "colab": false,
   "best_epoch": 46,
   "best": {
     "mAP@0.50": 0.3896,
@@ -35,11 +37,13 @@
     "final_train_total_loss": 2.9253,
     "final_val_total_loss": 3.118,
     "final_gap_val_minus_train": 0.1927,
+    "final_cls_gap_val_minus_train": 0.1319,
     "mAP50_95_gain_last_20pct": 0.0046,
     "train_loss_drop_last_20pct": 0.0403,
+    "val_loss_drop_last_20pct": 0.008,
     "close_mosaic_epoch": 40,
     "findings": [
-      "converging normally: val loss at or near its minimum, no clear over/underfitting"
+      "mild generalization plateau: val loss flattened (0.8% drop over last 10 epochs) while train loss fell 4.0% (cls gap +0.13)"
     ],
     "caveat": "train losses are measured on augmented (mosaic) batches and val losses on clean images, so the absolute gap is biased; trends (val rising vs train falling) are what diagnose fitting."
   }

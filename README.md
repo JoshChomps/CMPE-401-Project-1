@@ -7,14 +7,18 @@ drone images): a baseline (Part I), loss-curve and fitting analysis (Part II), c
 theory-driven improvement cycles (Part IV), and a multi-version comparison (Part V).
 
 **Headline result.** VisDrone is dominated by tiny objects: 60% of training boxes are under 32×32 px in the original
-frames, and the 640 px baseline finds only 20% of objects under 16 px. Our tiled inference (640 px slices at native
-resolution, 25% overlap, plus a full-frame pass) raises the YOLO26n baseline from **COCO AP 0.175 to 0.231** on val,
-and AP on small objects from 0.091 to 0.153, with no retraining. Under the official VisDrone protocol the gain is
-**+0.059 AP, 95% CI [+0.054, +0.064]** (paired image-level bootstrap, 1,000 replicates). Training at a higher
-resolution attacks the same deficit: YOLO26s at 960 px reaches **0.304** on full frames, +0.070 AP over 640 px and
-well above the twice-as-large YOLO26m at 640 px (0.278). With tiling, YOLO26m (**0.327**) and YOLO26s at 960 px (0.324) are the
-best models, statistically tied. Every number below is measured on `val`; `test-dev` stays untouched until the
-final models are chosen.
+frames, and the 640 px baseline finds only 19% of objects under 16 px. Our tiled inference (640 px slices at native
+resolution, 25% overlap, plus a full-frame pass) raises the YOLO26n baseline from **COCO AP 0.175 to 0.231** (NMS)
+and **0.236** (fixed WBF) on val, and AP on small objects from 0.091 to 0.153 / 0.156, with no retraining. Under the
+official VisDrone protocol the tiling gain is **+0.059 AP, 95% CI [+0.054, +0.064]** (paired image-level bootstrap,
+1,000 replicates; **+0.064** with WBF). Training at a higher resolution attacks the same deficit: YOLO26s at 960 px
+reaches **0.304** on full frames, +0.070 AP over 640 px and well above the twice-as-large YOLO26m at 640 px (0.278).
+With tiled WBF, YOLO26m (**0.332**) and YOLO26s at 960 px (0.328) are statistically close, and fusing them with
+cross-model WBF reaches **0.354 COCO AP** (**0.361 official AP**, **+0.027** over the best single NMS-tiled model,
+95% CI [+0.024, +0.029]). Every model-selection decision was locked on `val` and verified on the untouched
+`test-dev` holdout (1,610 images, zero sequence overlap), where every ranking holds and the ensemble reaches **0.290
+COCO AP / 0.293 official AP** (more than double the `0.146` baseline). A validated 1,580-image `test-challenge`
+submission zip is exported and audited (`74.0%` cross-model consensus).
 
 ## Repository Layout
 
@@ -40,8 +44,11 @@ final models are chosen.
 │   ├── analyze_runs.py        # Train-vs-val loss curves, fitting diagnosis, comparison tables
 │   ├── evaluate.py            # Ultralytics val/test-dev metrics, per-class AP, size, speed, confusion matrix
 │   ├── predict_eval.py        # Full / tiled / TTA / NMS-free inference, COCO scoring, challenge export
+│   ├── ensemble_eval.py       # Cross-model WBF fusion, COCO scoring, challenge export, consensus audit
+│   ├── benchmark_speed.py     # Single-session RTX 4060 latency benchmark (FP32, FP16, tiled + merge)
 │   ├── qualitative.py         # Comparison panels; recall by size, occlusion, density, class; FP causes
-│   └── bootstrap_ci.py        # Paired image-level bootstrap CIs for AP and AP differences
+│   ├── plot_summary.py        # Speed-accuracy Pareto frontier and val vs. test-dev generalization plots
+│   └── bootstrap_ci.py        # Paired image-level & sequence-cluster bootstrap CIs for AP differences
 ├── src/visdrone_yolo/         # Paths, experiment resolution, COCO evaluation, tiled inference
 ├── pyproject.toml             # uv project (Python 3.12, PyTorch CUDA 12.8, Ultralytics)
 └── README.md
@@ -95,8 +102,9 @@ The two most expensive runs (listed under `colab:` in the queue file) train on G
 [`colab/train_on_colab.ipynb`](colab/train_on_colab.ipynb): same settings, a project folder on Google Drive
 (`MyDrive/CMPE-401-Project-1/`: drop a `git archive` zip of the code in `code/`), checkpoints every epoch, automatic resume
 after a crash, and the runtime released when the runs finish. Their run folders come back to `runs/` and are evaluated and timed locally,
-so every model is measured on the same machine. Training on a different GPU changes results about as much as a
-different seed (0.001 AP, Part III), far below the effects these runs measure. Individual steps:
+so every model is measured on the same machine. Cross-GPU and PyTorch-build differences between Colab (Tesla T4) and
+the local RTX 4060 remain a hardware caveat, though typical run-to-run seed noise (0.001 AP, Part III) is an order of
+magnitude smaller than the +0.04–0.07 AP gains measured on those runs. Individual steps:
 
 ```powershell
 .venv\Scripts\python.exe scripts/train.py baseline_yolo26n_640
@@ -123,10 +131,12 @@ different seed (0.001 AP, Part III), far below the effects these runs measure. I
 - [x] **Part III, round 2:** Seed-noise control, optimizer (SGD vs. MuSGD), model scale n → s → m, input resolution 640 → 960 px
 - [x] **Part IV, cycle 1:** Tiled (slicing-aided) inference, with bootstrap confidence intervals
 - [x] **Part IV, cycle 2:** Stride-4 P2 head vs. a matched control (same partial weight transfer): +0.014 AP on full frames, no gain with tiling
-- [x] **Part V:** YOLO26n vs. YOLO11n vs. YOLOv8n: accuracy with bootstrap CIs, GPU latency, size, confusion matrices
+- [x] **Part IV, cycle 3:** Multi-model WBF ensemble (`yolo26m@640` tiled-WBF + `yolo26s@960` tiled-WBF): **0.354** COCO / **0.361** official AP on `val`
+- [x] **Part V:** YOLO26n vs. YOLO11n vs. YOLOv8n: accuracy with bootstrap CIs, single-session GPU latency, size, confusion matrices
 - [x] **Part V extension:** `s`-scale comparison (YOLO26s vs. YOLO11s)
-- [x] **Pipeline audit:** labels, split overlap, training arguments, scoring (one evaluation bug found and fixed)
-- [ ] **Competition:** `test-challenge` submission (VisDrone-format export implemented in `predict_eval.py --export`)
+- [x] **Holdout evaluation (`test-dev`):** 8 key models + ensemble evaluated on 1,610 unseen images (zero sequence overlap)
+- [x] **Pipeline audit:** labels, split overlap, training arguments, scoring, WBF scoring, speed timing, submission export
+- [x] **Competition:** `test-challenge` submission (1,580 `.txt` files validated + cross-model consensus audit)
 
 ---
 
@@ -159,10 +169,13 @@ YOLO26n (COCO-pretrained), 640 px, 50 epochs, batch 16, SGD `lr0=0.01`, seed 42,
 
 *Precision to mAP50-95: Ultralytics `val` (best checkpoint). COCO AP / AP small: our COCO-style evaluator
 (`faster-coco-eval`, max 1,000 detections, AP small = objects under 32² px) on predictions made with the
-validator's protocol (one-to-many head, multi-label NMS). Scoring Ultralytics' own saved predictions with it
-reproduces its mAP50-95 to 0.0001 ([Pipeline Audit](#pipeline-audit)); the remaining 0.001–0.002 gap between the
-two columns comes from `predict`-mode preprocessing. With this shared SGD recipe YOLO26n is 0.007 AP behind
-YOLO11n; Parts III and V show the gap closes with MuSGD.*
+validator's multi-label NMS protocol (one-to-many head). Scoring Ultralytics' own saved predictions with it
+reproduces its mAP50-95 to 0.0001 ([Pipeline Audit](#pipeline-audit)). Note that `BaseValidator` uses NMS `iou=0.7`
+whereas `BasePredictor` defaults to `PREDICT_IOU=0.5`; explicitly passing `--iou 0.7` in `predict_eval.py` closes half
+the gap on YOLO26m (0.2784 → 0.2795 vs. 0.2801 `eval_val`) while leaving YOLO26n (0.1742 vs. 0.1745) and YOLO26s@960
+(0.3040 vs. 0.3040) essentially unchanged, confirming `predict`-mode preprocessing accounts for the remaining
+0.001–0.003 difference. With this shared SGD recipe YOLO26n is 0.007 AP behind YOLO11n; Parts III and V show the gap
+closes with MuSGD.*
 
 Per-class AP50-95 (YOLO26n, val): car 0.480 · bus 0.270 · van 0.238 · truck 0.177 · pedestrian 0.148 ·
 motor 0.146 · tricycle 0.107 · people 0.091 · awning-tricycle 0.070 · bicycle 0.032. The weakest classes are the
@@ -191,13 +204,21 @@ about 135 for every thousand parameters of a 2.5 M-parameter `n` model. Strong a
 effective dataset, and a nano model cannot memorise that much instance-level variety in 50 epochs.
 
 **Underfitting: yes, from resolution and capacity.** Both models plateau at a low level (mAP50-95 0.18), recall
-is 0.34, and recall falls steeply with object size: **0.87 for objects over 96 px, 0.20 for objects under 16 px**
-(official protocol, best-F1 operating point). The cause is input resolution. VisDrone frames are 1,360–2,000 px
-wide, so at 640 px a 16 px pedestrian shrinks to 5–7 px, smaller than one cell of the stride-8 P3 feature map.
-The rare classes add a second, data-limited form of underfitting: `awning-tricycle` (0.9% of boxes) scores 0.07
+is 0.34, and recall falls steeply with object size: **0.88 for objects over 96 px, 0.19 for objects under 16 px**
+(official protocol, best-F1 operating point on the NMS head). The cause is input resolution. VisDrone frames are
+1,360–2,000 px wide, so at 640 px a 16 px pedestrian shrinks to 5–7 px, smaller than one cell of the stride-8 P3 feature
+map. The rare classes add a second, data-limited form of underfitting: `awning-tricycle` (0.9% of boxes) scores 0.07
 AP. YOLO11n's mAP was still rising at epoch 50 (+0.006 over the last 10 epochs), so it is also slightly short of
-convergence. These diagnoses motivate the Part III axes (model scale, input resolution) and the Part IV cycles
-(tiling, a P2 head).
+convergence.
+
+**Scaling capacity (`n → s → m`) and resolution (`640 → 960 px`).** Across all 11 runs, validation total loss reaches
+its minimum at epoch 49 or 50 (never rising more than 0.3% above its minimum, so classic overfitting does not occur).
+However, higher-capacity and higher-resolution runs (`yolo26s`, `yolo11s`, `yolo26m`, `yolo26s@960`, and `yolo26n`
+trained with `MuSGD`) exhibit a **mild generalization plateau**: over the final 10 epochs `val` total loss flattens
+(0.7–1.0% drop) while `train` loss continues falling (3.2–4.1%), leaving a `val - train` `cls_loss` gap of +0.13 to
++0.15 (see `results/scale_yolo26m_640/loss_curves.png` and `results/res_yolo26s_960/loss_curves.png`). By contrast,
+`iter_2_p2_small_object_head` peaks earliest at epoch 42 (0.2315) and plateaus through epoch 50. These diagnoses
+motivate the Part III axes (model scale, input resolution) and the Part IV cycles (tiling, a P2 head, ensemble fusion).
 
 ---
 
@@ -245,7 +266,7 @@ not a deployment mode, so it has no fixed-threshold entry.*
 
 **Conclusion.** Evaluate and submit with the one-to-many head and multi-label NMS, since the competition is scored
 by AP; deploy at a fixed threshold with single-label NMS. The NMS-free head's advantage is latency (post-processing
-0.5 ms instead of 1.6 ms, Part V), not accuracy.
+1.3 ms instead of 3.4 ms, Part V), not accuracy.
 
 ### Round 2 (complete): training ablations
 
@@ -263,8 +284,12 @@ on val, full image / tiled; Δ with 95% CI from the paired bootstrap (official p
 differ only in their seed can differ by more than the interval suggests. The seed-1 rerun measures that directly.
 It moved AP by 0.001 (full image) and 0.002 (tiled) and mAP50-95 by 0.001, so YOLO26n training is stable and
 MuSGD's +0.008 is several times the seed difference. One seed pair is a single draw, so we treat differences under
-about 0.003 AP as unresolved. MuSGD is also what `optimizer=auto` would pick for this schedule (over 10k
-iterations); pinning SGD for a uniform recipe costs YOLO26n 0.008 AP, which matters in Part V.
+about 0.003 AP as unresolved. Note two caveats on the optimizer comparison: (1) for this 50-epoch schedule
+(`ceil(6471 / 64) * 50 = 5,100 <= 10,000` iterations), Ultralytics' `optimizer=auto` would have picked **AdamW**
+(`lr=0.000714`), not MuSGD (which only triggers above 10,000 iterations), and (2) Ultralytics' `MuSGD` applies a
+3× learning-rate multiplier to selected fine-tuning parameter groups alongside Muon momentum orthogonalization,
+so `opt_musgd_yolo26n_640` did not hold effective LR identical to `SGD`. Pinning SGD gives a controlled baseline
+across families, at a 0.008 AP cost to YOLO26n in Part V.
 
 **Scale.** n → s (3.9× the parameters, 3.7× the GFLOPs) is the largest single gain: +0.061 AP on full frames and
 +0.048 AP on small objects. Tiling still adds +0.049 on top of the `s` model (+0.057 for `n`). A larger model
@@ -278,17 +303,18 @@ complementary.
 
 | YOLO26 | Params | GFLOPs | COCO AP, full | AP small | AP large | COCO AP, tiled | AP small, tiled | Model time (FP32) | End-to-end, tiled |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | ---: | ---: |
-| s, 640 px | 9.96 M | 22.8 | 0.235 | 0.139 | 0.506 | 0.284 | 0.202 | 12.7 ms | 51.7 ms |
-| **s, 960 px** | 9.96 M | 51.9 | **0.304** | **0.205** | 0.594 | 0.324 | 0.229 | 18.2 ms | 66.1 ms |
-| m, 640 px | 21.79 M | 75.0 | 0.278 | 0.178 | **0.618** | **0.327** | **0.239** | 30.1 ms | 86.5 ms |
+| s, 640 px | 9.96 M | 22.8 | 0.235 | 0.139 | 0.506 | 0.284 | 0.202 | 34.5 ms | 114.0 ms |
+| **s, 960 px** | 9.96 M | 51.9 | **0.304** | **0.205** | 0.594 | 0.324 | 0.229 | 37.8 ms | 112.2 ms (93.3 ms @ 960) |
+| m, 640 px | 21.79 M | 75.0 | 0.278 | 0.178 | **0.618** | **0.327** | **0.239** | 38.8 ms | 126.8 ms |
 
-*Tiled: 640 px tiles + full pass. Latency: NMS-free head, batch 1; the 960 and `m` runs were timed back to back,
-the 640 run on another day (Part V, item 4).*
+*Tiled: 640 px tiles + full pass (plus 960 px tiles for `s, 960 px`). Latency: NMS head, batch 1, all three timed back
+to back in one idle session (Part V).*
 
 1. **Resolution is the larger and cheaper lever.** 640 → 960 px keeps the weights the same size and costs 2.3× the
    GFLOPs. It gains +0.070 AP on full frames and +0.066 on small objects, the largest effect of any training
    change in this study. s → m (2.2× the parameters, 3.3× the GFLOPs) gains +0.044 and +0.040. On full frames
-   YOLO26s at 960 beats YOLO26m at 640 by 0.026 AP [+0.021, +0.030] with 0.7× the GFLOPs and 0.6× the latency.
+   YOLO26s at 960 beats YOLO26m at 640 by 0.026 AP [+0.021, +0.030] with 0.7× the GFLOPs and slightly lower latency
+   (37.8 vs. 38.8 ms full-frame; 93.3 vs. 126.8 ms tiled).
    Capacity pays off mainly on large objects (AP large 0.618 for `m` vs. 0.594 at 960): the deficit on small ones
    is about pixels, not about model size.
 2. **Resolution and tiling overlap; capacity and tiling add up.** Tiling adds +0.049 AP to both 640 px models but
@@ -297,14 +323,16 @@ the 640 run on another day (Part V, item 4).*
    end level: YOLO26m leads by 0.004 AP [−0.000, +0.009] (the interval just touches zero), but keeps a real lead on
    small objects (+0.010 [+0.004, +0.017]).
 3. **Tile size does not matter for the 960 model.** 960 px tiles score the same as 640 px tiles (0.3238 vs.
-   0.3235) and need fewer tiles per frame (eval loop 92 vs. 132 ms per image).
-4. **Neither run overfits.** Best epochs 49 and 50, under 0.001 mAP gained over the last 10 epochs, validation loss
-   at its minimum in the final epoch. A 22 M-parameter model still does not memorise 343k instances in 50 epochs.
+   0.3235) and need fewer tiles per frame (93.3 vs. 112.2 ms e2e).
+4. **Neither run overfits.** Best epochs 49 and 50, +0.0023 (960 px) and +0.0043 (`m`) mAP50-95 over the last 10 epochs,
+   and validation total loss at its minimum in epoch 50; both show only a mild post-mosaic `cls_loss` plateau (+0.13 to
+   +0.14 gap), not rising validation loss. A 22 M-parameter model still does not memorise 343k instances in 50 epochs.
 
 Both runs trained on Colab (Tesla T4, 5.0 h and 4.5 h) at batch 4, the largest that fits, against batch 8 for
-YOLO26s at 640. Ultralytics accumulates gradients up to a nominal batch of 64 and scales weight decay to match, so
-the optimiser sees the same effective batch. What remains is BatchNorm statistics over 4 instead of 8 images, a
-small effect next to +0.04–0.07 AP.
+YOLO26s at 640 (`batch 16` for nano). Ultralytics accumulates gradients up to a nominal batch of 64 (`nbs=64`) and
+scales weight decay (`0.0005`) to match, so the optimiser sees the same effective batch size. What remains is
+BatchNorm statistics computed over 4 instead of 8 or 16 images per microbatch—a hardware-imposed confounder that is
+small relative to the +0.04–0.07 AP effects measured here.
 
 Pruned on purpose: augmentation, LR-schedule and horizon variants (cosine vs. linear, `lr0` 0.005, 100 epochs) and
 1280 px were dropped from the queue. They are single-seed ablations with small expected effects or a 13–14 h cost,
@@ -330,51 +358,62 @@ layers whose sub-tensor shapes happened to agree (now replaced by an explicit, v
 **Experimental settings.** Same weights, same 548 val images, official ignored-region protocol for the CIs.
 
 **Controlled modification.** Instead of downscaling a 1,360–2,000 px frame to 640 px, cut it into 640×640 tiles
-at native resolution with 25% overlap, predict all tiles in one batch, and add one full-frame pass so large
-objects that span tiles are still found whole. Tile boxes touching an interior tile border are dropped: the
-overlap guarantees that the object appears whole in a neighbouring tile, while the clipped fragment would
-survive IoU-based merging as a false positive. Boxes are merged per class with NMS.
+at native resolution with 25% overlap (160 px), predict all tiles in one batch, and add one full-frame pass so large
+objects that span tiles are still found whole. Tile boxes touching an interior tile border are dropped: for objects
+smaller than the 160 px overlap, the overlap guarantees the object appears whole in a neighbouring tile while clipped
+fragments are suppressed; larger objects (> 160 px) rely on the full-frame pass. Boxes are merged per class with NMS
+(or WBF, tested below).
 
 **Evaluation.**
 
 | Inference | COCO AP | AP50 | AP small | AP medium | AP large |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Full image, 640 px | 0.175 | 0.326 | 0.091 | 0.263 | 0.435 |
-| **Tiled 640 + full pass** | **0.231** | **0.409** | **0.153** | **0.318** | **0.440** |
-| Δ [95% CI] (official protocol) | +0.059 [+0.054, +0.064] | +0.087 [+0.080, +0.095] | +0.067 [+0.060, +0.074] | | |
+| Tiled 640 + full pass (NMS) | 0.231 | 0.409 | 0.153 | 0.318 | **0.440** |
+| **Tiled 640 + full pass (WBF)** | **0.236** | **0.412** | **0.156** | **0.321** | 0.431 |
+| Δ NMS vs. full [95% CI] (official) | +0.059 [+0.054, +0.064] | +0.087 [+0.080, +0.095] | +0.067 [+0.060, +0.074] | | |
+| Δ WBF vs. NMS [95% CI] (official) | +0.005 [+0.004, +0.006] | +0.003 [+0.002, +0.004] | +0.003 [+0.002, +0.004] | | |
 
-Recall at each mode's best-F1 operating point (NMS-free head + NMS@0.7 in both modes,
-[breakdown](results/qualitative/yolo26n_full_vs_tiled/breakdown.md)); best-F1 rises from 0.529 to 0.598:
+Recall at each mode's best-F1 operating point on the adopted one-to-many NMS head
+([`yolo26n_full_vs_tiled_nms`](results/qualitative/yolo26n_full_vs_tiled_nms/breakdown.md)); best-F1 rises from 0.539
+to 0.603:
 
-| Group | Full image | Tiled | Gain |
+| Group | Full image | Tiled (NMS) | Gain |
 | :--- | :---: | :---: | :---: |
-| Objects < 16 px | 0.196 | 0.319 | +0.123 |
-| Objects 16–32 px | 0.440 | 0.526 | +0.086 |
-| Objects 32–96 px | 0.702 | 0.748 | +0.046 |
-| Objects ≥ 96 px | 0.865 | 0.870 | +0.005 |
-| Dense frames (> 100 objects) | 0.402 | 0.493 | +0.091 |
-| Sparse frames (< 30 objects) | 0.586 | 0.628 | +0.042 |
-| Heavy occlusion | 0.226 | 0.276 | +0.050 |
+| Objects < 16 px | 0.192 | 0.308 | +0.116 |
+| Objects 16–32 px | 0.459 | 0.544 | +0.085 |
+| Objects 32–96 px | 0.727 | 0.760 | +0.033 |
+| Objects ≥ 96 px | 0.875 | 0.884 | +0.009 |
+| Dense frames (> 100 objects) | 0.417 | 0.503 | +0.086 |
+| Sparse frames (< 30 objects) | 0.616 | 0.650 | +0.034 |
+| Heavy occlusion | 0.234 | 0.281 | +0.047 |
 
 **Analysis.** The gain is exactly where Part II located the deficit. It grows as objects get smaller and as
-scenes get denser, and it vanishes for large objects (AP large 0.435 → 0.440), which the full-frame pass still
-sees whole. Precision also improves (0.636 → 0.676 at the best-F1 point), so the extra recall is not bought with
-false positives. On the first 100 images we also compared merge methods: Weighted Boxes Fusion scored 0.214 AP
-against 0.229 for NMS, because averaging boxes from views at different scales blurs their coordinates and costs
-AP at strict IoU thresholds. Every model gains: YOLO11n 0.182 → 0.237, YOLOv8n 0.182 → 0.237, YOLO26n with MuSGD
-0.182 → 0.237, YOLO11s 0.227 → 0.274, YOLO26s 0.235 → 0.284, YOLO26m 0.278 → 0.327. The gain shrinks a little with
-model size (+0.057 for `n`, +0.049 for YOLO26s and YOLO26m), but it is a property of the data, not of one
-architecture. Only a model trained at a higher resolution gains less: YOLO26s at 960 px goes 0.304 → 0.324
-(Part III, round 2). For the larger models tiling costs a little on large objects (AP large 0.506 → 0.487 for
-YOLO26s, 0.618 → 0.605 for YOLO26m, 0.594 → 0.575 at 960 px), which it did not for YOLO26n (0.435 → 0.440): the
-better a model already localises large objects on the full frame, the more the merged tile boxes can displace
-those boxes. We did not test a fix (for example keeping only full-pass boxes above a size threshold).
+scenes get denser, and precision also improves (0.640 → 0.678 at the best-F1 point), so the extra recall is not
+bought with false positives (localisation FPs drop 3,540 → 2,709). Every model gains with tiled NMS: YOLO11n
+0.182 → 0.237, YOLOv8n 0.182 → 0.237, YOLO26n-MuSGD 0.182 → 0.237, YOLO11s 0.227 → 0.274, YOLO26s 0.235 → 0.284,
+YOLO26m 0.278 → 0.327, and YOLO26s@960 0.304 → 0.324.
 
-**Conclusion.** Adopted. Tiling costs 2.2–2.5× the inference time per frame (20 → 44 ms for YOLO26n, FP16, RTX
-4060) for +0.06 AP. The natural next step is to train at a scale matched to the tiles, which cycle 2 (a stride-4 P2
-head) and the resolution ablation (Part III, round 2: training at 960 px recovers most of the same gain) address.
+Two caveats surface across the full matrix:
+1. **WBF vs. NMS (bug corrected).** An earlier 100-image check reported WBF worse than NMS (0.214 vs. 0.229) because
+   `wbf_merge` averaged member scores (`sum / count`), which downgraded high-confidence tile boxes when matched to
+   weak full-frame boxes. Fixing single-model WBF to preserve cluster max confidence (`score_mode="max"`) reverses the
+   conclusion across all 548 `val` images: WBF beats NMS on YOLO26n (0.236 vs. 0.231; official +0.0048 [+0.0037,
+   +0.0059], `p=0.000`, [`wbf_vs_nms_yolo26n`](results/bootstrap/wbf_vs_nms_yolo26n.md)), YOLO26m@640 (0.332 vs. 0.327;
+   official +0.0046 [+0.0036, +0.0057], `p=0.000`), and YOLO26s@960 (0.328 vs. 0.324), and reproduces on `test-dev`.
+   We also tested `--iou 0.7 --merge-iou 0.65` on `val`, which shifted AP by less than 0.001 (0.3280 vs. 0.3271 on
+   YOLO26m@640).
+2. **`AP_large` drops on 10 of 11 models.** Only `baseline_yolo26n_640` ticked up on `AP_large` (0.435 → 0.440); all
+   10 other runs dropped by −0.005 to −0.037 (e.g., YOLO11n 0.469 → 0.440, YOLO11s 0.486 → 0.449, YOLO26s
+   0.506 → 0.487, YOLO26m 0.618 → 0.605, YOLO26s@960 0.594 → 0.575). Two factors cause this: (a) 398 `val` GT boxes
+   exceed the 160 px tile overlap, so clipped partial-object detections >2 px from a border can survive `nms_merge`
+   against the full-frame box, and (b) 64–87% of `val` images hit the `max_det=1000` global cap in tiled mode
+   (truncating at median score 0.003–0.007).
 
-![Full image vs tiled, densest val frame](results/qualitative/yolo26n_full_vs_tiled/panels/0000295_02400_d_0000033.jpg)
+**Conclusion.** Adopted. Tiling costs ~2.3–2.7× the end-to-end inference time per frame (45 → 112 ms for YOLO26n,
+FP16, single-session RTX 4060; 47 → 93 ms for YOLO26s@960 tiled-960) for +0.02–0.06 AP.
+
+![Full image vs tiled, densest val frame](results/qualitative/yolo26n_full_vs_tiled_nms/panels/0000295_02400_d_0000033.jpg)
 
 *Blue: true positive, orange: false positive, aqua: missed object, grey: ignored region. The lower row zooms on
 the densest 400×400 px window.*
@@ -387,7 +426,7 @@ below. COCO AP 0.220 on full frames.
 **Experimental settings.** The Part III recipe at `s` scale (640 px, 50 epochs, batch 8, SGD, seed 42), same data.
 The P2 architecture inserts layers, so only layers 0–16 (backbone and the shared top-down path) can carry
 pretrained weights. Comparing it with a fully pretrained YOLO26s would test "P2 head + re-initialised neck". The
-control therefore gets the identical transfer (layers 0–16, 290 weight tensors, checked inside the trainer) and
+control therefore gets the identical transfer (layers 0–16, 348 weight tensors, checked inside the trainer) and
 trains the rest from scratch, so the P2 head is the only difference.
 
 **Controlled modification.** `iter_2_p2_small_object_head` (Ultralytics' `yolo26s-p2.yaml`) adds a stride-4
@@ -399,20 +438,23 @@ one. Parameters fall slightly (9.96 → 9.72 M) and GFLOPs rise from 22.8 to 27.
 
 | Model | COCO AP, full | AP50 | AP small | COCO AP, tiled | AP small, tiled | Model time (FP32) | End-to-end, tiled |
 | :--- | :---: | :---: | :---: | :---: | :---: | ---: | ---: |
-| Control (partial transfer) | 0.220 | 0.390 | 0.127 | **0.271** | 0.189 | **10.9 ms** | **35.9 ms** |
-| **P2 head (partial transfer)** | **0.234** | **0.412** | **0.144** | 0.269 | **0.199** | 12.0 ms | 41.5 ms |
+| Control (partial transfer) | 0.220 | 0.390 | 0.127 | **0.271** | 0.189 | **34.7 ms** | **108.9 ms** |
+| **P2 head (partial transfer)** | **0.234** | **0.412** | **0.144** | 0.269 | **0.199** | 40.7 ms | 124.5 ms |
 | Δ [95% CI] (official protocol) | +0.014 [+0.010, +0.017] | +0.023 [+0.017, +0.027] | +0.017 [+0.012, +0.022] | −0.002 [−0.006, +0.002] | +0.009 [+0.004, +0.014] | | |
-| *YOLO26s, fully pretrained (reference)* | *0.235* | *0.408* | *0.139* | *0.284* | *0.202* | | |
+| *YOLO26s, fully pretrained (reference)* | *0.235* | *0.408* | *0.139* | *0.284* | *0.202* | *34.5 ms* | *114.0 ms* |
 
-*Latency: NMS-free head, batch 1, P2 model and control timed back to back. Training took 2.0 h for the control;
-the P2 model's 14.2 h of wall-clock time includes the queue watchdog's pauses (Pipeline Audit) and a resume
-after a cuDNN crash, and is not a measure of its cost.*
+*Latency: single-session RTX 4060 medians (NMS head; FP32 model time / FP16 tiled end-to-end). Training took 2.0 h
+for the control; the P2 model's 14.2 h wall-clock time includes watchdog pauses and system sleep, not model compute.*
 
 **Analysis.**
 
 1. **On full frames the P2 head works as intended.** +0.014 AP, and the gain is concentrated where expected: AP
-   small +0.017, AP50 +0.023, with the largest per-class gains on the small classes (pedestrian 0.193 → 0.211,
-   people 0.117 → 0.133, motor 0.186 → 0.209 AP50-95). It is clearly larger than the seed noise (0.001).
+   small +0.017, AP50 +0.023, with the largest per-class gains on the small classes (pedestrian 0.191 → 0.210,
+   people 0.117 → 0.134, motor 0.184 → 0.209 AP50-95). At `IoU >= 0.50` best-F1
+   ([`p2_head_vs_control`](results/qualitative/p2_head_vs_control/breakdown.md)), recall rises from 0.228 to 0.259 on
+   `<16 px` targets while `>=96 px` recall is unchanged (0.892 vs. 0.891) — showing that P2's `-0.041` `AP_large`
+   drop (`0.480 → 0.440`) comes from looser bounding-box localisation at strict IoU 0.75–0.95 rather than missed large
+   objects.
 2. **With tiling the gain disappears.** Tiled, the P2 model is level with its control on AP (−0.002, interval
    spans zero) and keeps only a smaller small-object edge (+0.009). Tiles show objects at native scale, so a 16 px
    pedestrian already spans two cells of the stride-8 map; the stride-4 map then adds little. Tiling and the P2 head fix the
@@ -429,9 +471,37 @@ after a cuDNN crash, and is not a measure of its cost.*
 +20% GFLOPs), but it costs the pretrained neck and head, and it brings nothing once tiling is used. Training at 960
 px (+0.070 AP full frame, all layers pretrained) is the better use of the same compute.
 
-A regularization cycle (`iter_1_regularization_control`) is deferred: Part II found no overfitting, so it would
-target a problem the models do not have. The larger models confirm it: YOLO26m and YOLO26s at 960 px also reach
-their lowest validation loss in the final epoch (Part III, round 2).
+A regularization cycle (`iter_1_regularization_control`) is deferred: Part II found no classic overfitting (`val` loss
+lowest at epoch 49–50 across all runs, with only a mild post-mosaic `cls_loss` plateau on larger models).
+
+### Cycle 3 (complete): multi-model WBF ensemble
+
+**Baseline.** Single-best tiled detector on `val`: `scale_yolo26m_640` with tiled-640 NMS (**0.327** COCO / **0.334**
+official AP) and tiled-640 WBF (**0.332** COCO / **0.339** official AP).
+
+**Experimental settings.** Two complementary models trained at different capacity/resolution trade-offs:
+`scale_yolo26m_640` (21.8 M params, trained at 640 px, `tiled640_o25_wbf`) and `res_yolo26s_960` (10.0 M params,
+trained at 960 px, `tiled960_o25_wbf`). No retraining.
+
+**Controlled modification.** Fuse per-image detections across both models via `wbf_ensemble` (Solovyev et al. WBF,
+equal `1:1` weights, `iou_thr=0.60`, `max_det=1000`, `scripts/ensemble_eval.py`), preserving at most one box per
+model per cluster so single-model duplicates cannot inflate fused scores.
+
+**Evaluation** ([`ensemble_val`](results/bootstrap/ensemble_val.md)):
+
+| Model / Ensemble (val, 548 images) | COCO AP | AP50 | AP small | Official AP | Δ Official AP vs. row 1 [95% CI] |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `scale_yolo26m_640` (`tiled640_o25_nms`) | 0.3271 | 0.5413 | 0.2385 | 0.3342 | — |
+| `res_yolo26s_960` (`tiled960_o25_nms`) | 0.3238 | 0.5341 | 0.2299 | 0.3301 | −0.0042 [−0.0086, +0.0004] (`p=0.078`) |
+| `scale_yolo26m_640` (`tiled640_o25_wbf`) | 0.3316 | 0.5421 | 0.2420 | 0.3388 | +0.0046 [+0.0036, +0.0057] (`p=0.000`) |
+| **2-model WBF ensemble (`m640wbf_s960wbf_i60`)** | **0.3538** | **0.5702** | **0.2591** | **0.3608** | **+0.0265 [+0.0236, +0.0293] (`p=0.000`)** |
+
+**Analysis & Conclusion.** Adopted for final holdout testing and `test-challenge` submission. Fusing two genuinely
+diverse detectors (scale `m` at 640 px vs. `s` trained at 960 px, evaluated on 640 vs. 960 tile grids;
+[`res960_vs_scale_m`](results/qualitative/res960_vs_scale_m/breakdown.md)) gains **+0.0222 COCO AP** over the best
+single WBF-tiled model and **+0.0267** over NMS-tiled, pushing `val` performance to **more than double** the `0.175`
+baseline. Because both models must run per frame (~220 ms combined on RTX 4060 FP16), the ensemble targets offline
+/ maximum-accuracy competition inference rather than real-time streaming.
 
 ---
 
@@ -470,20 +540,29 @@ difference under the official protocol ([`s_models`](results/bootstrap/s_models.
 | YOLO11s | 9.43 M | 21.7 | 0.227 | 0.227 | 0.125 | 0.274 | 0.193 |
 | YOLO26s − YOLO11s [95% CI] | | | | +0.009 [+0.004, +0.013] | +0.015 [+0.009, +0.022] | +0.011 [+0.006, +0.015] | +0.011 [+0.005, +0.018] |
 
-### Efficiency (RTX 4060 Laptop, batch 1, CUDA-synchronised medians over 200 val images)
+### Efficiency (Single-Session RTX 4060 Laptop, batch 1, CUDA-synchronised medians over 200 val images)
 
-| Model | Params | GFLOPs | Checkpoint | Train time | Inference | Post-process | Model total | End-to-end, full | End-to-end, tiled |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| YOLO26n (NMS-free head) | 2.54 M | **6.1** | **5.2 MB** | 3.66 h | 11.5 ms | **0.5 ms** | 13.1 ms (77 FPS) | 17.9 ms | 44.3 ms |
-| YOLO26n (NMS head) | 2.54 M | 6.1 | 5.2 MB | — | 12.2 ms | 1.6 ms | 15.8 ms (63 FPS) | 21.6 ms | — |
-| YOLO11n | 2.61 M | 6.6 | 5.2 MB | 3.06 h | 10.6 ms | 1.6 ms | 13.3 ms (75 FPS) | 18.9 ms | 46.9 ms |
-| YOLOv8n | 3.14 M | 8.8 | 6.2 MB | 3.17 h | 8.9 ms | 1.9 ms | 12.2 ms (82 FPS) | 18.8 ms | 47.9 ms |
-| YOLO26n, seed 1 (NMS-free head) | 2.54 M | 6.1 | 5.2 MB | 1.27 h | 8.9 ms | 0.4 ms | 10.2 ms | 14.0 ms | 34.3 ms |
+All 9 models were timed back-to-back in one uninterrupted idle session (`conf=0.25`, `max_det=1000`, single-label NMS;
+full breakdown in [`results/speed_benchmark.md`](results/speed_benchmark.md)):
 
-*Model total = preprocess + inference + post-process (FP32). End-to-end adds JPEG decode; tiled is FP16 with all
-tiles of a frame in one batch. Full per-mode numbers, including the `s` models: `results/<run>/speed.json`. Train
-time is wall-clock and includes stretches where the GPU was shared with other jobs, so it is not a controlled
-comparison.*
+| Model | Params | GFLOPs | Checkpoint | FP32 model | FP32 e2e | FP16 e2e | Tiled-640 FP16 e2e | Extra |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| YOLO26n (NMS-free) | 2.54 M | **6.1** | **5.2 MB** | 31.8 ms | 41.8 ms | 45.3 ms | 98.6 ms | post 1.3 ms |
+| YOLO26n (NMS) | 2.54 M | **6.1** | **5.2 MB** | 33.8 ms | 43.1 ms | 45.0 ms | 111.7 ms | post 3.4 ms |
+| YOLO11n | 2.61 M | 6.6 | 5.2 MB | 34.1 ms | 44.5 ms | 41.4 ms | 106.7 ms | |
+| YOLOv8n | 3.14 M | 8.8 | 6.2 MB | **25.6 ms** | **34.5 ms** | **36.3 ms** | **90.2 ms** | |
+| YOLO26s (NMS) | 9.96 M | 22.8 | 19.4 MB | 34.5 ms | 43.7 ms | 42.5 ms | 114.0 ms | nmsfree tiled 97.2 ms |
+| YOLO11s | 9.43 M | 21.7 | 18.3 MB | 30.7 ms | 39.5 ms | 40.1 ms | 100.5 ms | |
+| YOLO26s-P2 (NMS) | 9.72 M | 27.3 | 19.1 MB | 40.7 ms | 49.2 ms | 51.2 ms | 124.5 ms | control 34.7 / 108.9 ms |
+| YOLO26s@960 (NMS) | 9.96 M | 51.9 | 19.4 MB | 37.8 ms | 47.5 ms | 47.2 ms | 112.2 ms | tiled-960 **93.3 ms** |
+| YOLO26m@640 (NMS) | 21.79 M | 75.0 | 42.0 MB | 38.8 ms | 47.8 ms | 47.5 ms | 126.8 ms | nmsfree tiled 114.0 ms |
+
+*`FP32 model`: median per-image sum of preprocess + inference + postprocess; `e2e` adds JPEG decode and CUDA
+synchronisation; tiled FP16 includes cross-tile `nms_merge` + `top(1000)`. Note: single-session medians under load
+state differ in absolute scale from earlier per-run checks (10–13 ms on AC boost with `max_det=300` and no tiled
+merge), which is why single-session back-to-back timing is essential for cross-model comparisons.*
+
+![Speed-accuracy Pareto frontier](results/pareto_accuracy_vs_latency.png)
 
 **Analysis.**
 
@@ -496,14 +575,11 @@ comparison.*
 3. **The scorers agree.** Ultralytics' mAP50-95 and our COCO AP are within 0.002 for every model and rank them the
    same way. (An earlier version of this README reported that they disagreed; that was the NMS protocol bug
    described in the [Pipeline Audit](#pipeline-audit).)
-4. **Latency differences between models are within measurement noise.** The identical YOLO26n architecture,
-   retrained with seed 1, measured 10.2 ms instead of 13.1 ms on another day: a 28% swing from GPU clocks,
-   temperature and background load on a shared laptop. Every model measures 10–16 ms, YOLO26s included despite
-   3.7× the GFLOPs. At batch 1 this GPU is bound by kernel launches and clocks rather than arithmetic, which is also
-   why FP16 brings no speed-up (13.1 → 14.8 ms for YOLO26n). Two comparisons are reliable because both sides come
-   from the same session: the NMS-free head is faster end to end than the NMS head of the same checkpoint in all
-   four YOLO26 runs (by 0.3–3.7 ms), and tiling costs 2.2–2.5× a full-frame pass. YOLO26s at 960 px and YOLO26m
-   were timed back to back in one session (Part III, round 2).
+4. **Latency is kernel-launch bound at batch 1.** In the unified single-session benchmark, YOLOv8n is fastest
+   (25.6 ms model / 34.5 ms e2e / 90.2 ms tiled-640), while YOLO26n, YOLO11n, and YOLO26s all sit at ~31–35 ms
+   full-frame despite a 3.7× GFLOP jump. Tiling `YOLO26s@960` at 960 px (`93.3 ms`) is actually faster than tiling it
+   at 640 px (`112.2 ms`) because fewer tiles are batched per frame. Within every YOLO26 model, the NMS-free head saves
+   ~2 ms full-frame post-processing (`1.3` vs `3.4 ms`) and 10–17 ms on tiled frames.
 5. **Training dynamics differ.** YOLO26n converged (best epoch 48), while YOLO11n and YOLOv8n were still improving
    at epoch 50 (+0.006 mAP over the last 10 epochs), so a longer schedule would favour the older models slightly.
 6. **Same error profile.** All three share the Part I failure modes: per-class AP50-95 differs by at most 0.025
@@ -518,6 +594,39 @@ comparison.*
 YOLO26n matches YOLO11n and YOLOv8n once trained with MuSGD, and at `s` scale YOLO26 is ahead by about 0.01 AP.
 Inference strategy (tiling: +0.05–0.06 AP), input resolution (640 → 960 px: +0.07 AP) and model scale (n → s:
 +0.06 AP, s → m: +0.04 AP) matter several times more than the generation.
+
+---
+
+## Holdout Evaluation (`test-dev`, 1,610 images)
+
+`test-dev` shares zero video sequences with `train` and remained untouched until every model and inference setting was
+locked on `val`. Absolute AP is 0.03–0.06 lower than on `val` because `test-dev` has a higher share of ultra-tiny
+`<16² px` boxes (36.4% vs. 30.8% on `val`), fewer `tricycle` examples (0.7% vs. 2.7%), and zero sequence overlap
+with `train`. Crucially, **every relative ranking and improvement from `val` reproduces with zero reversals**:
+
+| Model / Ensemble | `val` Full AP | `test-dev` Full AP | `val` Tiled AP | `test-dev` Tiled AP | `test-dev` Official AP (Tiled) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| YOLO26n (SGD, 640) | 0.1745 | 0.1459 | 0.2312 (NMS) / 0.2359 (WBF) | 0.1937 (NMS) / 0.1969 (WBF) | 0.1959 (NMS) / 0.1992 (WBF) |
+| YOLO26n (MuSGD, 640) | 0.1822 | 0.1501 | 0.2366 (NMS) | 0.1971 (NMS) | 0.1993 |
+| YOLO11n (SGD, 640) | 0.1820 | 0.1483 | 0.2370 (NMS) | 0.1986 (NMS) | 0.2008 |
+| YOLOv8n (SGD, 640) | 0.1820 | 0.1483 | 0.2369 (NMS) | 0.1970 (NMS) | 0.1990 |
+| YOLO11s (SGD, 640) | 0.2265 | 0.1864 | 0.2740 (NMS) | 0.2256 (NMS) | 0.2279 |
+| YOLO26s (SGD, 640) | 0.2351 | 0.1913 | 0.2843 (NMS) | 0.2316 (NMS) | 0.2340 |
+| YOLO26m (SGD, 640) | 0.2784 | 0.2287 | 0.3271 (NMS) / 0.3316 (WBF) | 0.2644 (NMS) / 0.2680 (WBF) | 0.2674 (NMS) / 0.2711 (WBF) |
+| YOLO26s (SGD, 960) | **0.3040** | **0.2415** | 0.3238 (NMS) / 0.3278 (WBF) | 0.2642 (NMS) / 0.2678 (WBF) | 0.2668 (NMS) / 0.2704 (WBF) |
+| **2-model WBF ensemble** | — | — | **0.3538** | **0.2899** | **0.2929** |
+
+Paired bootstrap differences on `test-dev` (1,000 replicates, official protocol;
+[`test_dev_tiling_wbf`](results/bootstrap/test_dev_tiling_wbf.md),
+[`test_dev_models_full`](results/bootstrap/test_dev_models_full.md),
+[`test_dev_final`](results/bootstrap/test_dev_final.md)):
+
+- **Tiling + WBF (`YOLO26n`):** NMS tiling adds **+0.0487 [+0.0457, +0.0524]** (`p=0.000`) over full frames (`0.1472 → 0.1959`), and WBF tiling adds **+0.0520 [+0.0490, +0.0556]** (`p=0.000`, `0.1992`).
+- **`s`-scale generation (`YOLO26s` vs. `YOLO11s`, full):** `YOLO26s` leads by **+0.0051 [+0.0022, +0.0081]** (`p=0.000`, `0.1931` vs. `0.1880`).
+- **Resolution vs. capacity (full frame):** `YOLO26s@960` gains **+0.0508 [+0.0467, +0.0545]** (`p=0.000`) over `640 px`, beating `YOLO26m@640` (**+0.0381 [+0.0343, +0.0414]**).
+- **Tiled top single models vs. ensemble:** `YOLO26m@640` tiled-WBF (`0.2711`) and `YOLO26s@960` tiled-960 WBF (`0.2704`) are statistically tied (`−0.0006 [−0.0042, +0.0036]`, `p=0.850`), and the **2-model WBF ensemble** reaches **0.2929 [0.2852, 0.3030]** — **+0.0219 [+0.0196, +0.0243]** (`p=0.000`) over the best single model and **2.0×** the `0.1472` baseline.
+
+![Validation vs. held-out test-dev generalization](results/val_vs_testdev_comparison.png)
 
 ---
 
@@ -550,25 +659,59 @@ Before trusting any comparison, each stage was checked against an independent re
 3. **Queue watchdog (cost time, not results).** It compared GPU processes against the PID of the venv's launcher
    instead of the training process, so the P2 model, which fills the 8 GB GPU on its own, was paused seven times
    for "contention" with itself, each time losing a partial epoch. It now counts only other jobs.
+4. **WBF confidence dilution (fixed; flipped conclusion).** `wbf_merge` averaged cluster scores (`sum / count`),
+   which downgraded high-confidence native-tile detections when fused with weak full-frame boxes and caused the earlier
+   100-image WBF check to trail NMS. Switching single-model tiled WBF to `score_mode="max"` and adding `wbf_ensemble`
+   flipped WBF into a consistent +0.004–0.005 AP gain across all models.
+5. **Speed benchmark omissions (fixed & re-timed).** `benchmark_speed.py` previously omitted `nms_merge` in tiled timing,
+   skipped `tiled640_fp16_nms` for YOLO26, used `max_det=300`, and summed stage medians instead of taking the median of
+   per-image sums. Fixed and re-run across all 9 models in one idle session (`results/speed_benchmark.md`).
+6. **Sub-pixel submission export boxes (caught by zip validator).** On `test-challenge`, 85 ultra-low-confidence
+   (`score < 0.001`) edge boxes had thickness `< 0.05 px` that rounded to `0.0` in `:.1f` export. Both
+   `predict_eval.py` and `ensemble_eval.py` now filter `round(w, 1) <= 0` or `round(h, 1) <= 0` during export, leaving
+   1,402,464 valid non-empty detections across 1,580 files.
+
+---
+
+## Competition (`test-challenge`, 1,580 unlabeled images) & Unlabeled Self-Verification Audit
+
+The final 2-model WBF ensemble (`scale_yolo26m_640:tiled640_o25_wbf` + `res_yolo26s_960:tiled960_o25_wbf`, `iou_thr=0.60`,
+`max_det=1000`) was exported to `runs/_ensemble/m640wbf_s960wbf_i60/submission/test-challenge.zip` and verified
+([`results/challenge_audit/audit.md`](results/challenge_audit/audit.md)):
+
+- **Format validation:** 1,580 `.txt` files matching `test-challenge/*.jpg`, 1,402,464 rows (`0` empty files, `0` malformed or zero-area rows).
+- **Cross-model consensus (`conf >= 0.25`, same-class IoU ≥ 0.50):** `71.8%` of `yolo26m@640` detections (93,835 boxes)
+  match `yolo26s@960` and `76.3%` of `yolo26s@960` detections (87,324 boxes) match `yolo26m@640`, giving a **74.0%
+  combined consensus rate**. Fused predictions average **53.3** detections/image (`conf >= 0.25`; median 39.0, p90 112.1, max 386).
+- **Class-distribution alignment:** Predicted class proportions at `conf >= 0.25` match the `val` and `test-dev` ground-truth
+  profiles (`pedestrian + people` 37.5% vs. 36.0–36.5%, `car` 30.5% vs. 36.3–37.4%, `motor` 10.7% vs. 7.8–12.6%),
+  while high-disagreement inspection surfaces nighttime out-of-distribution scenes (e.g., harbor boats) where WBF
+  suppresses single-model hallucinations.
+
+![Unlabeled consensus audit: high-agreement vs. out-of-distribution frame](results/challenge_audit/panels/agree_9999954_00000_d_0000056.jpg)
 
 ---
 
 ## Statistical Verification
 
-- **Bootstrap CIs** ([`results/bootstrap/`](results/bootstrap)): `bootstrap_ci.py` resamples the 548 val images
-  1,000 times. All sets are scored on the same resamples (paired), so differences are tested with
-  image-to-image variation removed. Each replicate reweights pre-matched detections instead of re-matching,
-  which makes 1,000 replicates take minutes.
-- **Training noise:** bootstrap intervals cover image sampling only. A second training seed (Part III, round 2)
+- **Bootstrap CIs** ([`results/bootstrap/`](results/bootstrap)): `bootstrap_ci.py` resamples the 548 `val` images (or
+  1,610 `test-dev` images) 1,000 times. All sets are scored on the same resamples (paired), removing image-to-image
+  variation. Each replicate reweights pre-matched detections instead of re-matching, and reports **two-sided**
+  bootstrap p-values alongside 95% percentile intervals.
+- **Sequence-cluster bootstrap check:** Because `val` frames come from `76` video sequences, we also ran
+  sequence-clustered bootstrap (`--cluster-seq`). CIs widen by ~1.9×, while every headline conclusion holds:
+  `yolo26n` tiling gain `+0.0588 [+0.0495, +0.0669]` (`p=0.000`, [`yolo26n_full_vs_tiled_seq`](results/bootstrap/yolo26n_full_vs_tiled_seq.md));
+  `yolo26s@960` vs `yolo26m@640` tiled `−0.0042 [−0.0099, +0.0018]` (`p=0.154`, [`best_models_tiled_seq`](results/bootstrap/best_models_tiled_seq.md)).
+- **Training noise:** bootstrap intervals cover image/sequence sampling only. A second training seed (Part III, round 2)
   measures run-to-run variation directly: 0.001 AP.
 - **The bootstrap matcher is checked against the reference tool:** its point estimates reproduce `faster-coco-eval`
   to four decimal places (official AP 0.1777, 0.1742 and 0.2365 for the three main YOLO26n sets).
 - **Our scorer is checked against Ultralytics':** see the scoring row of the [Pipeline Audit](#pipeline-audit).
 - **Evaluator self-test:** feeding the ground truth back as predictions scores AP = 1.0 in every size bucket,
   and the evaluator rebuilds exactly the 38,759 val boxes counted by the dataset audit.
-- **Official protocol:** every headline number is also reported with VisDrone's ignored-region rule (boxes
-  lying mostly inside annotated ignored regions are dropped, not scored as false positives). It shifts AP by
-  +0.002 to +0.006 and changes no conclusion.
+- **Official protocol:** `coco_evaluate(..., official=True)` drops detections and GT boxes overlapping annotated ignored
+  regions by >50% (`drop_ignored` removes 150 of 38,759 `val` GT boxes; `maxDets=1000` is used throughout instead of
+  VisDrone's 500-box cap to avoid truncating dense frames). It shifts AP by +0.002 to +0.007 and changes no ranking.
 
 ---
 

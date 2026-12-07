@@ -38,8 +38,9 @@ Planned cycles:
 
 1. **Iteration 1 — Regularization & Overfitting Control (deferred):** Part II found no overfitting (validation loss lowest in the final epoch for every baseline), so this cycle is only re-enabled if the `s`/`m` curves show a widening train/val gap.
 2. **Iteration 2 — Architectural Small-Object Enhancement (P2 Stride-4 Head):** `yolo26s-p2.yaml` vs. a matched control `yolo26s.yaml` at 640 px, both transferring exactly layers 0–16 (backbone + shared top-down path) from `yolo26s.pt` and training the rest from scratch (`scripts/train.py: partial_transfer_model`). Ultralytics' index-based `.load()` is avoided: for the P2 model it copies 12 tensors into semantically different layers.
-3. **Iteration 3 (done, reported as Part IV cycle 1) — High-Resolution Tiled Inference (SAHI) & WBF:** Apply overlapping patch slicing (`640×640`, 25% overlap) + Weighted Boxes Fusion at inference time and verify recall/precision trade-offs on `val` and `test-dev`.
-   - *Implementation (`scripts/predict_eval.py --tiled`):* tiles are predicted in one GPU batch at native pixel scale, plus one full-image pass for large objects. Tile boxes touching an interior tile border are dropped, because the overlap guarantees the whole object appears in a neighbouring tile. The rest are merged per class with NMS or WBF, and `--merge nms|wbf` is itself the controlled variable.
+3. **Iteration 3 (done, reported as Part IV Cycle 1) — High-Resolution Tiled Inference & WBF:** Apply overlapping patch slicing (`640×640` or `960×960`, 25% overlap) + NMS or Weighted Boxes Fusion and verify recall/precision trade-offs on `val` and `test-dev`.
+   - *Implementation (`scripts/predict_eval.py --tiled`):* tiles are predicted in one GPU batch at native pixel scale, plus one full-image pass for large objects. Tile boxes touching an interior tile border are dropped (for objects smaller than `overlap * slice_size`, i.e., `160 px` at `640 px` / 25% overlap, the overlap guarantees the whole object appears in a neighbouring tile; larger objects rely on the full-frame pass). Boxes are merged per class with NMS or WBF (`score_mode="max"` for single-model tiled merging), and `--merge nms|wbf` is itself a controlled variable.
+4. **Iteration 4 (done, reported as Part IV Cycle 3) — Multi-Model WBF Ensemble:** Fuse the two complementary top detectors (`yolo26m@640` tiled-640 WBF + `yolo26s@960` tiled-960 WBF) using `wbf_ensemble` (`scripts/ensemble_eval.py`, `iou_thr=0.60`), validated on `val`, verified on held-out `test-dev`, and exported for `test-challenge`.
 
 ## 5. Part V — Multi-Version YOLO Comparison
 
@@ -48,12 +49,12 @@ Benchmark matched capacities (`n` and `s`) across **YOLOv8**, **YOLO11**, and **
 - `mAP@0.50`, `mAP@0.50:0.95`, Precision, Recall, per-class AP
 - Parameter count, checkpoint size (MB), GFLOPs
 - Training wall-clock time on RTX 4060
-- End-to-end inference latency (ms/img and FPS) in FP32, FP16, and ONNX
+- **End-to-end inference latency (ms/img and FPS) in FP32 and FP16 (full-frame and tiled):** single-session CUDA-synchronised medians on the local RTX 4060 Laptop GPU (`scripts/benchmark_speed.py`)
 - Normalized confusion matrices highlighting inter-class confusions (e.g., `pedestrian` vs. `people`, `car` vs. `van`, `tricycle` vs. `awning-tricycle`)
 
 ## 6. Advanced Verification & Extra-Credit Track
 
 1. **COCO Size-Stratified Metrics (`AP_s`, `AP_m`, `AP_l`) & Error Decomposition:** Evaluate with `faster-coco-eval` to prove improvements actually come from `< 32×32` px small targets and quantify localization vs. classification vs. missed-object errors. *(Implemented: `predict_eval.py` for AP by size under both protocols; `qualitative.py` for recall by size, occlusion and class and false-positive causes.)*
 2. **Crowd-Density & Occlusion Stratification:** Group `val` / `test-dev` images by ground-truth object density (sparse / medium / dense) and VisDrone raw occlusion level (`no`, `partial`, `heavy`) to empirically test whether YOLO26's NMS-free head outperforms NMS-based models in crowded frames. *(Implemented in `qualitative.py`: recall by density bucket, sparse <30 / medium 30-100 / dense >100 objects per image, and by occlusion level.)*
-3. **Statistical Rigor (Holdout + Bootstrap CIs):** Keep `test-dev` completely untouched during tuning and compute 1,000× image-level bootstrap 95% confidence intervals for mAP differences between iterations. *(Implemented in `bootstrap_ci.py`: paired replicates over the same images, using our own COCO-style matching, which reproduces faster-coco-eval to 4 decimals.)*
-4. **Unlabeled `testset-challenge` Self-Verification:** Because `test-challenge` has no public ground truth, audit predictions using cross-model consensus (IoU agreement between top diverse models), confidence calibration distributions, and visual overlays of high-disagreement frames.
+3. **Statistical Rigor (Holdout + Bootstrap CIs):** Keep `test-dev` completely untouched during tuning and compute 1,000× image-level (plus video-sequence cluster) paired bootstrap 95% confidence intervals and two-sided p-values for AP differences (`scripts/bootstrap_ci.py`, reproducing `faster-coco-eval` to 4 decimals).
+4. **Unlabeled `testset-challenge` Self-Verification:** Audit `test-challenge` ensemble predictions (`scripts/ensemble_eval.py --audit-dir`) via cross-model IoU ≥ 0.50 consensus (`yolo26m@640` vs. `yolo26s@960`), per-image detection distributions, class-frequency alignment against `val`/`test-dev` ground truth, and visual overlays of highest-agreement and highest-disagreement frames.
