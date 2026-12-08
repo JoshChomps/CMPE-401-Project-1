@@ -18,20 +18,21 @@
   "milestones": [
     {
       "label": "YOLO26n (full, 640 px)",
-      "pred_path": "runs\\baseline_yolo26n_640\\preds\\val_full.json",
+      "pred_path": "runs/baseline_yolo26n_640/preds/val_full.json",
       "conf": 0.1951,
-      "precision": 0.6397,
+      "precision": 0.6398,
       "recall": 0.4653,
       "F1": 0.5388,
       "TP": 17966,
-      "FP": 10119,
+      "FP": 10115,
       "FN": 20643,
       "false_positives": {
         "class confusion": 4516,
-        "localisation": 3540,
-        "background": 1814,
+        "localisation": 3537,
+        "background": 1813,
         "duplicate": 249
       },
+      "class_confusion_on_detected_object": 1853,
       "cm_raw": [
         [
           3171,
@@ -44,7 +45,7 @@
           2,
           0,
           184,
-          1811
+          1810
         ],
         [
           173,
@@ -83,7 +84,7 @@
           89,
           9,
           10,
-          2797
+          2795
         ],
         [
           0,
@@ -161,7 +162,7 @@
           17,
           0,
           1825,
-          962
+          961
         ],
         [
           5384,
@@ -189,7 +190,7 @@
           0.0038,
           0.0,
           0.0377,
-          0.2389
+          0.2388
         ],
         [
           0.0196,
@@ -202,7 +203,7 @@
           0.0038,
           0.0,
           0.0127,
-          0.0844
+          0.0845
         ],
         [
           0.0011,
@@ -228,7 +229,7 @@
           0.1686,
           0.0364,
           0.002,
-          0.3689
+          0.3688
         ],
         [
           0.0,
@@ -306,7 +307,7 @@
           0.0322,
           0.0,
           0.3737,
-          0.1269
+          0.1268
         ],
         [
           0.6114,
@@ -325,24 +326,25 @@
     },
     {
       "label": "YOLO26n (tiled-640, WBF)",
-      "pred_path": "runs\\baseline_yolo26n_640\\preds\\val_tiled640_o25_wbf.json",
+      "pred_path": "runs/baseline_yolo26n_640/preds/val_tiled640_o25_wbf.json",
       "conf": 0.3185,
       "precision": 0.6763,
       "recall": 0.5498,
-      "F1": 0.6065,
-      "TP": 21228,
+      "F1": 0.6066,
+      "TP": 21229,
       "FP": 10161,
-      "FN": 17381,
+      "FN": 17380,
       "false_positives": {
         "class confusion": 5007,
         "localisation": 2693,
         "background": 2037,
         "duplicate": 424
-      }
+      },
+      "class_confusion_on_detected_object": 2368
     },
     {
       "label": "YOLO26s@960 (full)",
-      "pred_path": "runs\\res_yolo26s_960\\preds\\val_full.json",
+      "pred_path": "runs/res_yolo26s_960/preds/val_full.json",
       "conf": 0.2325,
       "precision": 0.7429,
       "recall": 0.62,
@@ -355,44 +357,47 @@
         "localisation": 2029,
         "background": 1879,
         "duplicate": 100
-      }
+      },
+      "class_confusion_on_detected_object": 1665
     },
     {
       "label": "YOLO26m@640 (tiled, WBF)",
-      "pred_path": "runs\\scale_yolo26m_640\\preds\\val_tiled640_o25_wbf.json",
+      "pred_path": "runs/scale_yolo26m_640/preds/val_tiled640_o25_wbf.json",
       "conf": 0.343,
-      "precision": 0.7352,
+      "precision": 0.7353,
       "recall": 0.6718,
       "F1": 0.7021,
       "TP": 25938,
-      "FP": 9340,
+      "FP": 9339,
       "FN": 12671,
       "false_positives": {
         "class confusion": 5040,
-        "localisation": 2013,
+        "localisation": 2012,
         "background": 2080,
         "duplicate": 207
-      }
+      },
+      "class_confusion_on_detected_object": 2643
     },
     {
       "label": "2-Model WBF Ensemble",
-      "pred_path": "runs\\_ensemble\\m640wbf_s960wbf_i60\\val.json",
+      "pred_path": "runs/_ensemble/m640wbf_s960wbf_i60/val.json",
       "conf": 0.2989,
       "precision": 0.7596,
       "recall": 0.6782,
       "F1": 0.7166,
-      "TP": 26183,
+      "TP": 26185,
       "FP": 8288,
-      "FN": 12426,
+      "FN": 12424,
       "false_positives": {
         "class confusion": 4724,
         "localisation": 1582,
         "background": 1880,
         "duplicate": 102
       },
+      "class_confusion_on_detected_object": 2575,
       "cm_raw": [
         [
-          5541,
+          5542,
           238,
           31,
           12,
@@ -434,7 +439,7 @@
           14,
           1,
           1,
-          12288,
+          12289,
           465,
           64,
           43,
@@ -522,10 +527,10 @@
           982
         ],
         [
-          2955,
+          2954,
           2473,
           626,
-          1560,
+          1559,
           288,
           222,
           397,
@@ -537,7 +542,7 @@
       ],
       "cm_norm": [
         [
-          0.6292,
+          0.6293,
           0.0465,
           0.0243,
           0.0009,
@@ -579,7 +584,7 @@
           0.0016,
           0.0002,
           0.0008,
-          0.8787,
+          0.8788,
           0.2357,
           0.0856,
           0.0412,
@@ -667,10 +672,10 @@
           0.1576
         ],
         [
-          0.3356,
+          0.3355,
           0.4832,
           0.4898,
-          0.1116,
+          0.1115,
           0.146,
           0.2968,
           0.3803,

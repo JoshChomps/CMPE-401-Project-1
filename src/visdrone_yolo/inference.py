@@ -48,6 +48,16 @@ class Detections:
         ]
 
 
+def read_image(path) -> np.ndarray:
+    """cv2.imread that raises instead of returning None for a missing or unreadable file."""
+    import cv2
+
+    image = cv2.imread(str(path))
+    if image is None:
+        raise FileNotFoundError(f"could not read image: {path}")
+    return image
+
+
 def _from_result(result, dx: float = 0.0, dy: float = 0.0) -> Detections:
     b = result.boxes
     boxes = b.xyxy.cpu().numpy().astype(float)
@@ -66,9 +76,15 @@ def set_multi_label_nms(enabled: bool) -> None:
     confounds the head with the NMS protocol. Single-label stays right for deployment at a fixed threshold.
     """
     import functools
+    import inspect
 
+    from ultralytics.models.yolo.detect.predict import DetectionPredictor
     from ultralytics.utils import nms
 
+    # The patch only reaches callers that look the function up on the module at call time.
+    if enabled and "nms.non_max_suppression(" not in inspect.getsource(DetectionPredictor.postprocess):
+        raise RuntimeError("Ultralytics' DetectionPredictor no longer calls nms.non_max_suppression; "
+                           "multi-label NMS cannot be patched in. Check the installed ultralytics version.")
     original = getattr(nms, "_original_non_max_suppression", nms.non_max_suppression)
     nms._original_non_max_suppression = original
     nms.non_max_suppression = functools.partial(original, multi_label=True) if enabled else original
@@ -153,6 +169,7 @@ def wbf_merge(
         idx = np.where(det.classes == c)[0]
         idx = idx[np.argsort(-det.scores[idx])]
         fused = np.zeros((len(idx), 4))
+        means = np.zeros((len(idx), 4))  # fused / weight, updated only for the cluster that changes
         weight = np.zeros(len(idx))  # sum of member scores
         max_score = np.zeros(len(idx))
         miss_prob = np.ones(len(idx))
@@ -160,15 +177,17 @@ def wbf_merge(
         for i in idx:
             box, score = det.boxes[i], det.scores[i]
             if n:
-                ious = box_iou(box[None], fused[:n] / weight[:n, None])[0]
+                ious = box_iou(box[None], means[:n])[0]
                 j = int(np.argmax(ious))
                 if ious[j] > iou_thr:
                     fused[j] += box * score
                     weight[j] += score
+                    means[j] = fused[j] / weight[j]
                     max_score[j] = max(max_score[j], score)
                     miss_prob[j] *= (1.0 - min(max(score, 0.0), 1.0))
                     continue
             fused[n], weight[n], max_score[n] = box * score, score, score
+            means[n] = fused[n] / weight[n]
             miss_prob[n] = 1.0 - min(max(score, 0.0), 1.0)
             n += 1
         if n_models is not None:
@@ -179,7 +198,7 @@ def wbf_merge(
             scores = max_score[:n]
         else:
             raise ValueError(f"Unknown score_mode: {score_mode}")
-        out.append(Detections(fused[:n] / weight[:n, None], scores, np.full(n, c, int)))
+        out.append(Detections(means[:n], scores, np.full(n, c, int)))
     return Detections.cat(out)
 
 
@@ -224,6 +243,7 @@ def wbf_ensemble(
         # Sort by model-weighted confidence descending
         idx = idx[np.argsort(-(scores[idx] * w_arr[models[idx]]))]
         fused = np.zeros((len(idx), 4))
+        means = np.zeros((len(idx), 4))  # fused / coord_w, updated only for the cluster that changes
         coord_w = np.zeros(len(idx))
         best_per_model = np.zeros((len(idx), n_models))
         n = 0
@@ -231,17 +251,19 @@ def wbf_ensemble(
             box, s, m = boxes[i], float(scores[i]), int(models[i])
             ws = s * float(weights[m])
             if n:
-                ious = box_iou(box[None], fused[:n] / coord_w[:n, None])[0]
+                ious = box_iou(box[None], means[:n])[0]
                 j = int(np.argmax(ious))
                 if ious[j] > iou_thr:
                     fused[j] += box * ws
                     coord_w[j] += ws
+                    means[j] = fused[j] / coord_w[j]
                     if s > best_per_model[j, m]:
                         best_per_model[j, m] = s
                     continue
             fused[n], coord_w[n] = box * ws, ws
+            means[n] = fused[n] / coord_w[n]
             best_per_model[n, m] = s
             n += 1
         fused_scores = (best_per_model[:n] @ w_arr) / total_w
-        out.append(Detections(fused[:n] / coord_w[:n, None], fused_scores, np.full(n, c, int)))
+        out.append(Detections(means[:n], fused_scores, np.full(n, c, int)))
     return Detections.cat(out)

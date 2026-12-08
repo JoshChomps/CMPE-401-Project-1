@@ -9,4 +9,4 @@ Paired sequence-cluster bootstrap: 1000 replicates over 76 video sequences (clus
 
 | Set | dAP | dAP50 | dAP_small |
 |---|---|---|---|
-| baseline_yolo26n_640:tiled640_o25_nms | +0.0588 [+0.0495, +0.0669] (p=0.000) | +0.0868 [+0.0738, +0.0980] (p=0.000) | +0.0669 [+0.0582, +0.0757] (p=0.000) |
+| baseline_yolo26n_640:tiled640_o25_nms | +0.0588 [+0.0495, +0.0669] (p=0.002) | +0.0868 [+0.0738, +0.0980] (p=0.002) | +0.0669 [+0.0582, +0.0757] (p=0.002) |

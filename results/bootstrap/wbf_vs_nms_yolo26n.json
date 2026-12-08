@@ -62,7 +62,7 @@
           0.0059
         ],
         "p_delta_le_0": 0.0,
-        "p_two_sided": 0.0
+        "p_two_sided": 0.002
       },
       "AP50": {
         "delta": 0.003,
@@ -71,7 +71,7 @@
           0.004
         ],
         "p_delta_le_0": 0.0,
-        "p_two_sided": 0.0
+        "p_two_sided": 0.002
       },
       "AP_small": {
         "delta": 0.003,
@@ -80,7 +80,7 @@
           0.004
         ],
         "p_delta_le_0": 0.0,
-        "p_two_sided": 0.0
+        "p_two_sided": 0.002
       }
     }
   }

@@ -23,6 +23,17 @@ before a `test-challenge` submission was exported.
 
 ![Accuracy vs. latency for every model and inference mode](results/pareto_accuracy_vs_latency.png)
 
+*AP uses the evaluation protocol (confidence 0.001); latency uses deployment settings (confidence 0.25, FP16,
+batch 1, RTX 4060, one timing session). The ensemble is plotted at the sum of its two models' times, an upper bound:
+timed directly, the full pipeline is faster than that sum (Part IV, cycle 3).*
+
+![The final ensemble detecting people on an unlabelled night-time test-challenge frame](results/challenge_audit/panels/agree_9999968_00000_d_0000005.jpg)
+
+*The final ensemble on an unlabelled night-time `test-challenge` frame: YOLO26m at 640 px (left), YOLO26s at 960 px
+(middle) and their WBF fusion (right), with the white square enlarged below. Blue boxes are found by both models,
+orange by one only. Each model finds 34 objects above confidence 0.25, almost all of them people; they agree on
+32, and the fusion keeps 33.*
+
 ## Key Findings
 
 1. **Most errors come from object size rather than overfitting.** 60% of training boxes are under 32×32 px, and the
@@ -153,6 +164,12 @@ uv run python scripts/bootstrap_ci.py --name full_vs_tiled --preds baseline_yolo
 `postprocess_run.py` produces everything under `results/<run>/`: loss and metric curves, the fitting diagnosis,
 Ultralytics validation metrics, COCO evaluations and a latency benchmark. Adding `--split test-challenge --export`
 to `predict_eval.py` or `ensemble_eval.py` writes a VisDrone-format submission zip.
+
+**5. Test.** Regression tests for the bugs listed under [Pipeline Audit](#pipeline-audit-and-statistical-verification):
+
+```powershell
+uv run pytest
+```
 
 **Trained models.** Checkpoints are not committed (about 165 MB across the 11 runs). Every run is reproducible
 from its name with the commands above; training takes 1.3–4.6 h per `n`/`s` model on the RTX 4060 and about
@@ -334,7 +351,7 @@ model at similar compute, and the gain should concentrate on small objects
 [`s_resolution_scale_tiled`](results/bootstrap/s_resolution_scale_tiled.md),
 [`res960_tiling`](results/bootstrap/res960_tiling.md)):
 
-| YOLO26 | Params | GFLOPs | COCO AP, full | AP small | AP large | COCO AP, tiled | AP small, tiled | Latency, full / tiled |
+| YOLO26 | Params | GFLOPs | COCO AP, full | AP small | AP large | COCO AP, tiled | AP small, tiled | Latency, full (FP32) / tiled (FP16) |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | ---: |
 | s, 640 px | 9.96 M | 22.8 | 0.235 | 0.139 | 0.506 | 0.284 | 0.202 | 43.7 / 114.0 ms |
 | **s, 960 px** | 9.96 M | 51.9 | **0.304** | **0.205** | 0.594 | 0.324 | 0.230 | 47.5 / 93.3 ms |
@@ -393,7 +410,7 @@ neighbouring tile). Boxes are merged per class with NMS or, as a second variant,
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Full image, 640 px | 0.175 | 0.326 | 0.091 | 0.263 | 0.435 |
 | Tiled + full pass, NMS merge | 0.231 | 0.409 | 0.153 | 0.318 | **0.440** |
-| **Tiled + full pass, WBF merge** | **0.236** | **0.412** | **0.156** | **0.321** | 0.431 |
+| **Tiled + full pass, WBF merge** | **0.236** | **0.412** | **0.156** | **0.325** | 0.439 |
 | Δ NMS tiling vs. full [95% CI] | +0.059 [+0.054, +0.064] | +0.087 [+0.080, +0.095] | +0.067 [+0.060, +0.074] | | |
 | Δ WBF vs. NMS merge [95% CI] | +0.005 [+0.004, +0.006] | +0.003 [+0.002, +0.004] | +0.003 [+0.002, +0.004] | | |
 
@@ -418,7 +435,7 @@ The one cost is on large objects: AP large drops slightly for 10 of the 11 model
 clipped fragments of objects wider than the 160 px overlap can survive the merge.
 
 **Conclusion.** The results match the hypothesis, so tiled inference is adopted. It costs about 2.5× the inference
-time (45 → 112 ms per frame for YOLO26n) for up to +0.06 AP, with no retraining.
+time (45 → 112 ms per frame for YOLO26n, both FP16) for up to +0.06 AP, with no retraining.
 
 ![Full image vs. tiled on the densest val frame](results/qualitative/yolo26n_full_vs_tiled_nms/panels/0000295_02400_d_0000033.jpg)
 
@@ -444,7 +461,7 @@ P2 head is the only difference.
 **Controlled modification.** Ultralytics' `yolo26s-p2.yaml`: detection at strides 4, 8, 16 and 32 instead of 8,
 16 and 32 (9.72 M parameters, 27.3 GFLOPs vs. 22.8).
 
-| Model | COCO AP, full | AP50 | AP small | COCO AP, tiled | AP small, tiled | Latency, full / tiled |
+| Model | COCO AP, full | AP50 | AP small | COCO AP, tiled | AP small, tiled | Latency, full (FP32) / tiled (FP16) |
 | :--- | :---: | :---: | :---: | :---: | :---: | ---: |
 | Control (partial transfer) | 0.220 | 0.390 | 0.127 | **0.271** | 0.189 | **43.7 / 108.9 ms** |
 | **P2 head (partial transfer)** | **0.234** | **0.412** | **0.144** | 0.269 | **0.199** | 49.2 / 124.5 ms |
@@ -499,18 +516,23 @@ one box per model per cluster so neither model's duplicates can inflate a score;
 
 **Analysis and conclusion.** The results support the hypothesis, so the ensemble is adopted for the final evaluation
 and competition submission. It adds +0.022 AP over the best single model and lifts `val` AP to 2.03× the baseline.
-Running two models costs about 220 ms per frame, which is practical for offline batch evaluation or a competition
-submission, not real-time video.
+Running two models costs at most about 220 ms per frame, the sum of the two models' tiled times in the Part V
+session. Timed directly in a later session ([`results/ensemble/speed.json`](results/ensemble/speed.json)), the
+complete pipeline, with both models' WBF merges and the cross-model fusion, took 132 ms per frame, less than the two
+models with NMS merging timed alone in that session (147 ms, since the frame is decoded once instead of twice). The
+cross-model fusion itself takes 4 ms at confidence 0.25. The GPU ran faster in that session than in Part V, so only
+same-session times are compared. That cost suits offline batch evaluation or a competition submission, not
+real-time video.
 
 ### Error analysis: baseline to final ensemble
 
 At each configuration's F1-optimal confidence on `val` (548 images, 38,609 non-ignored ground-truth objects,
 official protocol, IoU ≥ 0.50), moving from the 640 px YOLO26n baseline to the two-model WBF ensemble raises recall
-from 46.5% (17,966 TP / 20,643 FN) to 67.8% (26,183 TP / 12,426 FN) while reducing false positives from 10,119 to
+from 46.5% (17,966 TP / 20,643 FN) to 67.8% (26,185 TP / 12,424 FN) while reducing false positives from 10,115 to
 8,288 (precision 64.0% → 76.0%, F1 0.539 → 0.717;
 [`results/error_analysis.json`](results/error_analysis.json),
 [`scripts/plot_error_analysis.py`](scripts/plot_error_analysis.py)). Localisation errors drop by more than half
-(3,540 → 1,582) as higher resolution, tiling, and box fusion tighten boxes around small objects.
+(3,537 → 1,582) as higher resolution, tiling, and box fusion tighten boxes around small objects.
 
 ![Error breakdown across study milestones](results/error_progression.png)
 
@@ -523,11 +545,17 @@ detection has no discrete negative bounding boxes, so true negatives (TN) are un
 
 Compared with the baseline, the ensemble recovers far more small targets (`pedestrian` 0.36 → 0.63, `motor`
 0.37 → 0.64, `bicycle` 0.12 → 0.36) and doubles recall on `truck` (0.25 → 0.56) and `tricycle` (0.20 → 0.49).
-Class confusion remains the largest false-positive category (4,724 of 8,288 FPs in the ensemble), concentrated in
-VisDrone's visually similar pairs: 24% of `van` instances are still labelled `car`, 15% of `awning-tricycle`
-instances are labelled `tricycle`, and 11% of `bicycle` instances are labelled `motor`. Note that these matrices
-are computed at each mode's F1-optimal threshold under the official ignored-region protocol; the per-run matrices
-linked in Parts I and V use Ultralytics' fixed `conf=0.25` validation plot.
+Class confusion remains the largest false-positive category (4,724 of 8,288 FPs in the ensemble). The breakdown
+counts it the TIDE way (Bolya et al., 2020): any false positive overlapping an object of another class at IoU ≥ 0.5.
+More than half of these (2,575) are a second, wrong label on an object the ensemble also detected with its true
+class, which multi-label NMS allows (a box scored as both `pedestrian` and `people`, say). The other 2,149 are
+genuine mislabels of objects it missed. Only those can appear off the diagonal of the confusion matrix, which pairs
+each false positive with at most one missed object, so it shows 2,058 confusions and counts the rest as background
+false positives. The genuine mislabels are concentrated in VisDrone's visually similar pairs: 24% of `van` instances
+are still labelled `car`, 15% of `awning-tricycle` instances are labelled `tricycle`, and 11% of `bicycle` instances
+are labelled `motor`. These matrices are computed at each mode's F1-optimal threshold under the official
+ignored-region protocol; the per-run matrices linked in Parts I and V use Ultralytics' fixed `conf=0.25`
+validation plot.
 
 ---
 
@@ -637,6 +665,10 @@ Paired bootstrap on `test-dev` ([`test_dev_tiling_wbf`](results/bootstrap/test_d
 - **YOLO26s beats YOLO11s** by +0.005 [+0.002, +0.008].
 - **The two best single models tie** (−0.001 [−0.004, +0.004]), and the **ensemble** adds +0.022
   [+0.020, +0.024] over the better one, reaching 0.293 official AP (1.99× the baseline's 0.147).
+- **Resampling the 61 video sequences instead of images** widens the intervals (about 2× for the ensemble, 3.5×
+  for tiling, whose gain varies most between scenes), and both gains still exclude zero: +0.049 [+0.039, +0.063] and +0.022 [+0.017, +0.027]
+  ([`test_dev_tiling_wbf_seq`](results/bootstrap/test_dev_tiling_wbf_seq.md),
+  [`test_dev_final_seq`](results/bootstrap/test_dev_final_seq.md)).
 
 ![Validation vs. test-dev AP for every model](results/val_vs_testdev_comparison.png)
 
@@ -675,15 +707,18 @@ The final ensemble was run on the 1,580 unlabelled `test-challenge` images and e
 (`ensemble_eval.py --split test-challenge --export`). Without labels, the submission was checked three ways
 ([`results/challenge_audit/audit.md`](results/challenge_audit/audit.md)):
 
-- **Format.** 1,580 files, one per image, 1,402,464 detections, no malformed or zero-size boxes.
-- **Agreement between the two models.** At confidence ≥ 0.25, 74.0% of boxes from one model are matched by the
-  other (same class, IoU ≥ 0.5). The fused output averages 53 detections per image (median 39, maximum 386).
+- **Format.** 1,580 files, one per image, 1,402,464 detections (every fused box down to confidence 0.001, at most
+  1,000 per image), no malformed or zero-size boxes.
+- **Agreement between the two models.** At confidence ≥ 0.25, 72.4% of boxes are paired one-to-one with a box from
+  the other model (same class, IoU ≥ 0.5). Above that threshold the fused output averages 53 detections per image
+  (median 39, maximum 386); one image has none.
 - **Class balance.** Predicted class shares broadly follow the labelled splits (`car` 30.5% vs. 36–37%;
   `pedestrian` + `people` 37.5% vs. 36%). The main departures are trucks (6.2% vs. 1.9–3.5%) and people versus
   pedestrians, the same confusion seen in Part V. The frames where the two models disagree most are night-time and
   harbour scenes, which `train` barely covers.
 
-![Ensemble predictions on a test-challenge frame](results/challenge_audit/panels/agree_9999954_00000_d_0000056.jpg)
+The frame at the top of this README is one of the audit's high-agreement examples; the frames where the two models
+disagree most are in [`results/challenge_audit/panels/`](results/challenge_audit/panels/).
 
 ---
 
@@ -700,7 +735,8 @@ Each part of the pipeline was checked before using its numbers in comparisons:
 | Evaluator | Ground truth fed back as predictions | AP = 1.0 in every size bucket |
 | Bootstrap | Point estimates vs. `faster-coco-eval` | identical to four decimals |
 
-**Bugs found and fixed.** The audit caught six problems; every affected result was recomputed.
+**Bugs found and fixed.** The audit caught the problems below; every affected result was recomputed, and
+`tests/` covers the fixes that can recur.
 
 | Bug | Effect | Fix |
 | :--- | :--- | :--- |
@@ -710,12 +746,20 @@ Each part of the pipeline was checked before using its numbers in comparisons:
 | WBF averaged confidence scores within a cluster | WBF looked worse than NMS (0.214 vs. 0.229 on 100 images) | Keep the cluster's maximum score; WBF now wins on every model |
 | Speed benchmark omitted the tile merge and used `max_det=300` | Tiled latency understated | Fixed; all models re-timed in one session |
 | Sub-pixel boxes rounded to zero width in the submission export | 85 invalid rows in the zip | Export drops boxes that round to zero size |
+| Older bootstrap reports printed the one-sided share of Δ ≤ 0 as `p=`; newer ones printed `p=0.000` | 14 reports showed `p=1.000` for clear differences; a resampling p-value cannot be 0 | One two-sided p-value with the +1 correction in all 21 reports (no resampling rerun needed) |
+| Consensus audit let several boxes from one model match the same box from the other | `test-challenge` agreement overstated (74.0% vs. 72.4%) | One-to-one matching |
+| Ensemble latency was the sum of the two models' NMS-merged times | The WBF merges were never timed | Full pipeline timed directly; the sum is an upper bound |
 
 **Statistics.** `scripts/bootstrap_ci.py` resamples images 1,000 times and scores all prediction sets on the same
-resamples (a paired bootstrap), reporting 95% percentile intervals and two-sided p-values. Because `val` frames come
-from 76 video sequences, the key comparisons were repeated with a sequence-level bootstrap: intervals widen about
-1.9× and every conclusion holds ([`yolo26n_full_vs_tiled_seq`](results/bootstrap/yolo26n_full_vs_tiled_seq.md),
-[`best_models_tiled_seq`](results/bootstrap/best_models_tiled_seq.md)). The official protocol ignores detections
+resamples (a paired bootstrap), reporting 95% percentile intervals and two-sided p-values. The p-values use the +1
+correction of Phipson & Smyth (2010), so with 1,000 resamples the smallest reportable value is 0.002 rather than an
+impossible 0. Because frames come from video sequences (76 in `val`, 61 in `test-dev`), the key comparisons were
+repeated with a sequence-level bootstrap: intervals on the differences widen by 0.9–3.7×, and every conclusion
+holds on both splits
+([`yolo26n_full_vs_tiled_seq`](results/bootstrap/yolo26n_full_vs_tiled_seq.md),
+[`best_models_tiled_seq`](results/bootstrap/best_models_tiled_seq.md),
+[`test_dev_tiling_wbf_seq`](results/bootstrap/test_dev_tiling_wbf_seq.md),
+[`test_dev_final_seq`](results/bootstrap/test_dev_final_seq.md)). The official protocol ignores detections
 inside annotated ignored regions; it raises AP by 0.002–0.007 and changes no ranking.
 
 ---
@@ -758,17 +802,19 @@ inside annotated ignored regions; it raises AP by 0.002–0.007 and changes no r
 │   ├── evaluate.py             # Ultralytics metrics, per-class AP, confusion matrix
 │   ├── predict_eval.py         # Full-frame, tiled, NMS-free and TTA inference; COCO scoring; export
 │   ├── ensemble_eval.py        # Multi-model WBF fusion, scoring, export and consensus audit
-│   ├── benchmark_speed.py      # Single-session latency benchmark
+│   ├── benchmark_speed.py      # Single-session latency benchmark (models, or the full ensemble pipeline)
 │   ├── bootstrap_ci.py         # Paired image- and sequence-level bootstrap confidence intervals
 │   ├── qualitative.py          # Comparison panels; recall by size, density, occlusion and class
 │   ├── plot_summary.py         # Accuracy-latency and val-vs-test-dev plots
 │   ├── plot_box_sizes.py       # Object size at the network input vs. detection stride
 │   └── plot_error_analysis.py  # TP/FP/FN progression and baseline-vs-ensemble confusion matrices
 ├── src/visdrone_yolo/          # Paths, experiment resolution, COCO evaluation, tiled inference
+├── tests/                      # Regression tests for WBF, ignored regions, bootstrap p-values, consensus
 ├── results/
 │   ├── <run>/                  # Curves, fitting diagnosis, metrics, COCO evaluations, latency
 │   ├── bootstrap/              # Every confidence interval quoted in this README
 │   ├── qualitative/            # Error breakdowns and side-by-side panels
+│   ├── ensemble/               # Ensemble COCO evaluations and measured pipeline latency (speed.json)
 │   ├── challenge_audit/        # test-challenge submission audit
 │   ├── experiments_table.md    # One row per training run
 │   ├── speed_benchmark.md      # Latency for every model and mode
@@ -796,3 +842,7 @@ vs. YOLOv8 architecture), [`docs/experiment_plan.md`](docs/experiment_plan.md) (
 - R. Solovyev, W. Wang, T. Gabruseva, "Weighted Boxes Fusion: Ensembling Boxes from Different Object Detection
   Models," *Image and Vision Computing*, 2021.
 - T.-Y. Lin et al., "Microsoft COCO: Common Objects in Context," *ECCV*, 2014.
+- D. Bolya, S. Foley, J. Hays, J. Hoffman, "TIDE: A General Toolbox for Identifying Object Detection Errors,"
+  *ECCV*, 2020.
+- B. Phipson, G. K. Smyth, "Permutation P-values Should Never Be Zero: Calculating Exact P-values When Permutations
+  Are Randomly Drawn," *Statistical Applications in Genetics and Molecular Biology*, 2010.

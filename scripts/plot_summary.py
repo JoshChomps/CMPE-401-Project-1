@@ -81,10 +81,12 @@ def plot_pareto(speed: dict[str, dict], out: Path) -> None:
             all_x.append(xp)
             all_y.append(yp)
 
-        # Add 2-model WBF ensemble (x = sum of constituent tiled e2e medians)
+        # 2-model WBF ensemble at x = the sum of its members' tiled times from the same session. Timed directly
+        # (benchmark_speed.py --ensemble -> results/ensemble/speed.json), the full pipeline with both WBF merges and
+        # the cross-model fusion ran faster than that sum, so the point is an upper bound on its latency.
         ens_x = speed["scale_yolo26m_640"]["tiled640_fp16_nms"]["end_to_end_ms"] + speed["res_yolo26s_960"]["tiled960_fp16_nms"]["end_to_end_ms"]
         ens_y = float(json.loads((RESULTS_DIR / "ensemble" / f"m640wbf_s960wbf_i60_{split}.json").read_text(encoding="utf-8"))["coco"]["AP"])
-        ax.scatter([ens_x], [ens_y], color=ENS_COL, marker="*", s=140, zorder=4, label="2-model WBF ensemble")
+        ax.scatter([ens_x], [ens_y], color=ENS_COL, marker="*", s=140, zorder=4, label="2-model WBF ensemble (sum of member times)")
         ax.annotate("WBF Ensemble\n(m@640 + s@960)", (ens_x, ens_y), xytext=(-76, -24), textcoords="offset points", fontsize=7.5, color="#126e52", fontweight="bold")
         all_x.append(ens_x)
         all_y.append(ens_y)

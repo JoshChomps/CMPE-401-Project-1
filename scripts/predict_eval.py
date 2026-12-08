@@ -26,7 +26,7 @@ from tqdm import tqdm
 
 from visdrone_yolo.evaluation import coco_evaluate, image_paths, load_ground_truth
 from visdrone_yolo.inference import (
-    _from_result, nms_merge, predict_kwargs, predict_tiled, set_multi_label_nms, wbf_merge,
+    _from_result, nms_merge, predict_kwargs, predict_tiled, read_image, set_multi_label_nms, wbf_merge,
 )
 from visdrone_yolo.paths import RESULTS_DIR, RUNS_DIR
 
@@ -54,7 +54,6 @@ def main() -> None:
     p.add_argument("--single-label", action="store_true", help="Predictor-style NMS: one class per box (deployment)")
     args = p.parse_args()
 
-    import cv2
     from ultralytics import YOLO
 
     run_dir = RUNS_DIR / args.run
@@ -78,7 +77,7 @@ def main() -> None:
     predictions, start = [], time.perf_counter()
     for image_id, path in enumerate(tqdm(paths, desc=f"{args.run} {args.split} {tag}")):
         if args.tiled:
-            det = predict_tiled(model, cv2.imread(str(path)), args.tiled, args.overlap, kw,
+            det = predict_tiled(model, read_image(path), args.tiled, args.overlap, kw,
                                 full_pass=not args.no_full_pass, full_imgsz=imgsz)
             det = (wbf_merge if args.merge == "wbf" else nms_merge)(det, args.merge_iou)
         else:

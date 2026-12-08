@@ -63,19 +63,25 @@ def _best_f1_threshold(gt_by_img: dict, preds_by_img: dict, image_ids: list[int]
         scores.extend(p["score"] for p in preds)
         tps.extend(pred_tp.tolist())
         n_gt += len(gts)
+    if not scores:
+        return 0.0
     order = np.argsort(-np.array(scores))
     scores_arr = np.array(scores)[order]
     tps_arr = np.array(tps)[order]
     f1 = 2 * np.cumsum(tps_arr) / (np.arange(1, len(tps_arr) + 1) + n_gt)
-    return round(float(scores_arr[int(np.argmax(f1))]), 4)
+    return float(scores_arr[int(np.argmax(f1))])
 
 
 def _analyse(gt_by_img: dict, preds_by_img: dict, image_ids: list[int]) -> dict:
+    """TIDE-style false-positive causes. A class-confusion FP overlaps (IoU >= 0.5) an object of another class; it
+    is also counted by whether that object was itself detected with its true class (a second, wrong label, which
+    multi-label NMS allows) or missed (a genuine mislabel, the only kind a one-to-one confusion matrix can show)."""
     fp_kinds: dict[str, int] = defaultdict(int)
+    confusion_on_detected = 0
     tp = fp = n_gt = 0
     for i in image_ids:
         gts, preds = gt_by_img.get(i, []), preds_by_img.get(i, [])
-        pred_tp, _ = match_image(gts, preds)
+        pred_tp, gt_found = match_image(gts, preds)
         if len(preds):
             fp_idx = np.where(~pred_tp)[0]
             if len(gts) and len(fp_idx):
@@ -91,6 +97,8 @@ def _analyse(gt_by_img: dict, preds_by_img: dict, image_ids: list[int]) -> dict:
                         fp_kinds["duplicate"] += 1
                     elif best_other >= 0.5:
                         fp_kinds["class confusion"] += 1
+                        other = np.where(~same[row])[0]
+                        confusion_on_detected += bool(gt_found[other[np.argmax(ious[row][other])]])
                     elif max(best_same, best_other) >= 0.1:
                         fp_kinds["localisation"] += 1
                     else:
@@ -110,6 +118,7 @@ def _analyse(gt_by_img: dict, preds_by_img: dict, image_ids: list[int]) -> dict:
         "FP": fp,
         "FN": n_gt - tp,
         "false_positives": {k: fp_kinds.get(k, 0) for k, _, _ in FP_CAUSES},
+        "class_confusion_on_detected_object": confusion_on_detected,
     }
 
 
@@ -135,17 +144,18 @@ def _confusion_matrix(gt_by_img: dict, preds_by_img: dict, image_ids: list[int],
             ious = box_iou(p_boxes, g_boxes)
             # Match remaining predictions in descending score order to highest-IoU remaining GT
             order = sorted(range(len(unmatched_p)), key=lambda r: -preds[unmatched_p[r]]["score"])
+            avail = np.ones(len(unmatched_g), bool)
             for r in order:
-                avail = [c_idx for c_idx in range(len(unmatched_g)) if c_idx not in used_g]
-                if not avail:
+                if not avail.any():
                     break
-                best_c = max(avail, key=lambda c_idx: ious[r, c_idx])
+                best_c = int(np.argmax(np.where(avail, ious[r], -1.0)))
                 if ious[r, best_c] >= iou_thr:
                     p_cls = preds[unmatched_p[r]]["category_id"]
                     g_cls = gts[unmatched_g[best_c]]["category_id"]
                     raw[p_cls, g_cls] += 1
                     used_p.add(r)
                     used_g.add(best_c)
+                    avail[best_c] = False
 
         for c_idx, g_idx in enumerate(unmatched_g):
             if c_idx not in used_g:
@@ -163,7 +173,7 @@ def _confusion_matrix(gt_by_img: dict, preds_by_img: dict, image_ids: list[int],
     return raw, norm
 
 
-def plot_error_progression(records: list[dict], out_path: Path) -> None:
+def plot_error_progression(records: list[dict], n_images: int, out_path: Path) -> None:
     labels = [r["label"] for r in records]
     y = np.arange(len(records))
     n_gt = records[0]["TP"] + records[0]["FN"]
@@ -213,7 +223,8 @@ def plot_error_progression(records: list[dict], out_path: Path) -> None:
     fig.text(
         0.02,
         0.015,
-        "Evaluated at each model's F1-optimal confidence on 548 val images (38,609 GT boxes). True negatives (TN) are undefined in object detection.",
+        f"Evaluated at each model's F1-optimal confidence on {n_images} val images ({n_gt:,} GT boxes). "
+        "True negatives (TN) are undefined in object detection.",
         color=INK2,
         fontsize=7.8,
     )
@@ -291,13 +302,14 @@ def main() -> None:
         conf = _best_f1_threshold(gt_by_img, _group(candidates), image_ids)
         kept = _group([d for d in candidates if d["score"] >= conf])
         summary = _analyse(gt_by_img, kept, image_ids)
-        rec = {"label": label, "pred_path": str(pred_path.relative_to(RUNS_DIR.parent)), "conf": conf, **summary}
+        rec = {"label": label, "pred_path": pred_path.relative_to(RUNS_DIR.parent).as_posix(), "conf": round(conf, 4),
+               **summary}
         if label in (MILESTONES[0][0], MILESTONES[-1][0]):
             cm_raw, cm_norm = _confusion_matrix(gt_by_img, kept, image_ids)
             rec["cm_raw"] = cm_raw.tolist()
             rec["cm_norm"] = [[None if np.isnan(v) else round(float(v), 4) for v in row] for row in cm_norm]
         records.append(rec)
-        print(f"[ok] {label}: conf={conf} P={rec['precision']:.4f} R={rec['recall']:.4f} F1={rec['F1']:.4f} TP={rec['TP']} FP={rec['FP']} FN={rec['FN']}")
+        print(f"[ok] {label}: conf={conf:.4f} P={rec['precision']:.4f} R={rec['recall']:.4f} F1={rec['F1']:.4f} TP={rec['TP']} FP={rec['FP']} FN={rec['FN']}")
 
     payload = {
         "split": "val",
@@ -308,7 +320,7 @@ def main() -> None:
         "milestones": records,
     }
     (RESULTS_DIR / "error_analysis.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    plot_error_progression(records, RESULTS_DIR / "error_progression.png")
+    plot_error_progression(records, len(image_ids), RESULTS_DIR / "error_progression.png")
     plot_confusion_matrices(records[0], records[-1], RESULTS_DIR / "confusion_matrix_comparison.png")
     print("[ok] wrote results/error_analysis.json, results/error_progression.png, results/confusion_matrix_comparison.png")
 

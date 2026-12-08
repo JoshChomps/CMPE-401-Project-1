@@ -1,0 +1,35 @@
+{
+  "runs": [
+    "scale_yolo26m_640",
+    "res_yolo26s_960"
+  ],
+  "merge": "per-model tiled WBF (score_mode=max), then cross-model WBF",
+  "merge_iou": 0.55,
+  "ensemble_iou": 0.6,
+  "half": true,
+  "batch": 1,
+  "images": 220,
+  "warmup": 20,
+  "conf": 0.25,
+  "max_det": 1000,
+  "multi_label": false,
+  "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "torch": "2.11.0+cu128",
+  "timing": {
+    "models_ms": 128.01,
+    "cross_model_wbf_ms": 3.89,
+    "end_to_end_ms": 132.18,
+    "images_timed": 200,
+    "fps_end_to_end": 7.6,
+    "members": {
+      "scale_yolo26m_640": {
+        "tiled640_fp16_nms": 88.78,
+        "tiled640_fp16_wbf": 107.35
+      },
+      "res_yolo26s_960": {
+        "tiled960_fp16_nms": 57.88,
+        "tiled960_fp16_wbf": 62.74
+      }
+    }
+  }
+}

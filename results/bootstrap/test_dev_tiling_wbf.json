@@ -85,7 +85,7 @@
           0.0524
         ],
         "p_delta_le_0": 0.0,
-        "p_two_sided": 0.0
+        "p_two_sided": 0.002
       },
       "AP50": {
         "delta": 0.0777,
@@ -94,7 +94,7 @@
           0.0829
         ],
         "p_delta_le_0": 0.0,
-        "p_two_sided": 0.0
+        "p_two_sided": 0.002
       },
       "AP_small": {
         "delta": 0.0511,
@@ -103,7 +103,7 @@
           0.0552
         ],
         "p_delta_le_0": 0.0,
-        "p_two_sided": 0.0
+        "p_two_sided": 0.002
       }
     },
     "baseline_yolo26n_640:tiled640_o25_wbf": {
@@ -114,7 +114,7 @@
           0.0556
         ],
         "p_delta_le_0": 0.0,
-        "p_two_sided": 0.0
+        "p_two_sided": 0.002
       },
       "AP50": {
         "delta": 0.0803,
@@ -123,7 +123,7 @@
           0.0855
         ],
         "p_delta_le_0": 0.0,
-        "p_two_sided": 0.0
+        "p_two_sided": 0.002
       },
       "AP_small": {
         "delta": 0.0532,
@@ -132,7 +132,7 @@
           0.0575
         ],
         "p_delta_le_0": 0.0,
-        "p_two_sided": 0.0
+        "p_two_sided": 0.002
       }
     }
   }

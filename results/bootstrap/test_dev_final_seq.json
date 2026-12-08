@@ -1,0 +1,139 @@
+{
+  "split": "test",
+  "images": 1610,
+  "clusters": 61,
+  "cluster_seq": true,
+  "replicates": 1000,
+  "protocol": "official ignored regions",
+  "sets": {
+    "scale_yolo26m_640:tiled640_o25_wbf": {
+      "AP": {
+        "value": 0.2711,
+        "ci95": [
+          0.245,
+          0.3153
+        ]
+      },
+      "AP50": {
+        "value": 0.4638,
+        "ci95": [
+          0.4233,
+          0.5286
+        ]
+      },
+      "AP_small": {
+        "value": 0.1749,
+        "ci95": [
+          0.1564,
+          0.2223
+        ]
+      }
+    },
+    "res_yolo26s_960:tiled960_o25_wbf": {
+      "AP": {
+        "value": 0.2704,
+        "ci95": [
+          0.2416,
+          0.3175
+        ]
+      },
+      "AP50": {
+        "value": 0.4636,
+        "ci95": [
+          0.4222,
+          0.5291
+        ]
+      },
+      "AP_small": {
+        "value": 0.1686,
+        "ci95": [
+          0.1489,
+          0.2082
+        ]
+      }
+    },
+    "_ensemble:m640wbf_s960wbf_i60": {
+      "AP": {
+        "value": 0.2929,
+        "ci95": [
+          0.2648,
+          0.3389
+        ]
+      },
+      "AP50": {
+        "value": 0.4966,
+        "ci95": [
+          0.4546,
+          0.5614
+        ]
+      },
+      "AP_small": {
+        "value": 0.1889,
+        "ci95": [
+          0.1693,
+          0.2346
+        ]
+      }
+    }
+  },
+  "differences_vs_reference": {
+    "res_yolo26s_960:tiled960_o25_wbf": {
+      "AP": {
+        "delta": -0.0006,
+        "ci95": [
+          -0.0073,
+          0.0065
+        ],
+        "p_delta_le_0": 0.553,
+        "p_two_sided": 0.8951
+      },
+      "AP50": {
+        "delta": -0.0002,
+        "ci95": [
+          -0.0083,
+          0.0083
+        ],
+        "p_delta_le_0": 0.507,
+        "p_two_sided": 0.987
+      },
+      "AP_small": {
+        "delta": -0.0063,
+        "ci95": [
+          -0.017,
+          -0.0005
+        ],
+        "p_delta_le_0": 0.981,
+        "p_two_sided": 0.04
+      }
+    },
+    "_ensemble:m640wbf_s960wbf_i60": {
+      "AP": {
+        "delta": 0.0219,
+        "ci95": [
+          0.0172,
+          0.0274
+        ],
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
+      },
+      "AP50": {
+        "delta": 0.0328,
+        "ci95": [
+          0.0263,
+          0.0394
+        ],
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
+      },
+      "AP_small": {
+        "delta": 0.014,
+        "ci95": [
+          0.0098,
+          0.0186
+        ],
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
+      }
+    }
+  }
+}

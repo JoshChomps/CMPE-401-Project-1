@@ -9,4 +9,4 @@ Paired image-level bootstrap: 1000 replicates over 548 val images, official igno
 
 | Set | dAP | dAP50 | dAP_small |
 |---|---|---|---|
-| baseline_yolo26n_640:tiled640_o25_wbf | +0.0048 [+0.0037, +0.0059] (p=0.000) | +0.0030 [+0.0019, +0.0040] (p=0.000) | +0.0030 [+0.0020, +0.0040] (p=0.000) |
+| baseline_yolo26n_640:tiled640_o25_wbf | +0.0048 [+0.0037, +0.0059] (p=0.002) | +0.0030 [+0.0019, +0.0040] (p=0.002) | +0.0030 [+0.0020, +0.0040] (p=0.002) |

@@ -32,7 +32,8 @@ def native_sizes(split: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         rows = np.loadtxt(label, ndmin=2)
         if rows.size == 0:
             continue
-        width, height = Image.open(DATA_DIR / "images" / split / f"{label.stem}.jpg").size
+        with Image.open(DATA_DIR / "images" / split / f"{label.stem}.jpg") as image:
+            width, height = image.size
         sizes.append(np.sqrt(rows[:, 3] * width * rows[:, 4] * height))
         long_sides.append(np.full(len(rows), max(width, height)))
         classes.append(rows[:, 0].astype(int))

@@ -20,7 +20,7 @@ import cv2
 import numpy as np
 
 from visdrone_yolo.evaluation import CLASS_NAMES, box_iou, coco_evaluate, image_paths, xywh_to_xyxy
-from visdrone_yolo.inference import Detections, wbf_ensemble
+from visdrone_yolo.inference import Detections, read_image, wbf_ensemble
 from visdrone_yolo.paths import RESULTS_DIR, RUNS_DIR
 
 
@@ -42,21 +42,28 @@ def _load_by_image(spec: str, split: str) -> tuple[str, dict[int, Detections]]:
     return spec, out
 
 
+def _pair_masks(a: Detections, b: Detections, conf: float, iou_thr: float = 0.5) -> tuple[np.ndarray, np.ndarray]:
+    """One-to-one agreement at score >= conf: A's boxes in descending score each take the highest-IoU same-class B box
+    not yet taken (IoU >= iou_thr). Returns full-length masks of the paired boxes in A and in B."""
+    pa, pb = np.zeros(len(a.scores), bool), np.zeros(len(b.scores), bool)
+    ia, ib = np.where(a.scores >= conf)[0], np.where(b.scores >= conf)[0]
+    if not len(ia) or not len(ib):
+        return pa, pb
+    ious = np.where(a.classes[ia][:, None] == b.classes[ib][None, :], box_iou(a.boxes[ia], b.boxes[ib]), 0.0)
+    taken = np.zeros(len(ib), bool)
+    for r in np.argsort(-a.scores[ia]):
+        j = int(np.argmax(np.where(taken, -1.0, ious[r])))
+        if ious[r, j] >= iou_thr and not taken[j]:
+            taken[j] = pa[ia[r]] = pb[ib[j]] = True
+    return pa, pb
+
+
 def _agreement_stats(
     a: Detections, b: Detections, conf: float, iou_thr: float = 0.5
 ) -> tuple[int, int, int, int]:
-    """Return (a_matched, a_total, b_matched, b_total) at score >= conf."""
-    ma = a.scores >= conf
-    mb = b.scores >= conf
-    ba, ca = a.boxes[ma], a.classes[ma]
-    bb, cb = b.boxes[mb], b.classes[mb]
-    na, nb = len(ba), len(bb)
-    if not na or not nb:
-        return 0, na, 0, nb
-    ious = box_iou(ba, bb)
-    same = ca[:, None] == cb[None, :]
-    valid = np.where(same, ious, 0.0) >= iou_thr
-    return int(valid.any(axis=1).sum()), na, int(valid.any(axis=0).sum()), nb
+    """Return (a_matched, a_total, b_matched, b_total) at score >= conf, with one-to-one pairing."""
+    pa, pb = _pair_masks(a, b, conf, iou_thr)
+    return int(pa.sum()), int((a.scores >= conf).sum()), int(pb.sum()), int((b.scores >= conf).sum())
 
 
 def _densest_window(boxes_xyxy: np.ndarray, width: int, height: int, side: int = 400) -> tuple[int, int, int]:
@@ -123,7 +130,7 @@ def run_consensus_audit(
     panels_dir = audit_dir / "panels"
     panels_dir.mkdir(parents=True, exist_ok=True)
 
-    (name_a, map_a), (name_b, map_b) = loaded[0], loaded[1]
+    (name_a, map_a), (name_b, map_b) = loaded
     n_imgs = len(paths)
     tot_a_match = tot_a = tot_b_match = tot_b = 0
     per_img_rows = []
@@ -151,7 +158,10 @@ def run_consensus_audit(
         agree_rate = (ma + mb) / max(na + nb, 1)
         per_img_rows.append((img_id, na, nb, nf, agree_rate))
 
-    dataset_audit = json.loads((RESULTS_DIR / "dataset_audit.json").read_text(encoding="utf-8"))
+    audit_path = RESULTS_DIR / "dataset_audit.json"
+    if not audit_path.exists():
+        raise FileNotFoundError(f"{audit_path} is missing: run scripts/audit_dataset.py first")
+    dataset_audit = json.loads(audit_path.read_text(encoding="utf-8"))
     val_cls = dataset_audit["splits"]["val"]["class_distribution"]
     test_cls = dataset_audit["splits"]["test"]["class_distribution"]
     tot_cls_f = max(sum(cls_counts_f.values()), 1)
@@ -200,7 +210,7 @@ def run_consensus_audit(
     chosen = [("agree", i) for i in hi_agree] + [("disagree", i) for i in hi_disagree if i not in hi_agree]
 
     for kind, img_id in chosen:
-        image = cv2.imread(str(paths[img_id]))
+        image = read_image(paths[img_id])
         h, w = image.shape[:2]
         da = map_a.get(img_id, Detections.empty())
         db = map_b.get(img_id, Detections.empty())
@@ -219,8 +229,7 @@ def run_consensus_audit(
             out_m = (np.where(same, ious, 0.0) >= 0.5).any(axis=1)
             return out_m
 
-        mask_a = matched_mask(da, db)
-        mask_b = matched_mask(db, da)
+        mask_a, mask_b = _pair_masks(da, db, conf)
         mask_f = matched_mask(df, da) & matched_mask(df, db)
         window = _densest_window(df.boxes[df.scores >= conf], w, h)
 
@@ -244,12 +253,14 @@ def run_consensus_audit(
     lines = [
         f"# Unlabeled Self-Verification Audit (`{split}`, {n_imgs} images)",
         "",
-        f"Cross-model consensus between `{name_a}` and `{name_b}` at `conf >= {conf}` (same-class IoU >= 0.50):",
+        f"Cross-model consensus between `{name_a}` and `{name_b}` at `conf >= {conf}` "
+        "(one-to-one same-class pairs at IoU >= 0.50):",
         "",
         f"- `{name_a}` boxes: {c['model_a_boxes']:,} ({c['model_a_agreement_rate']:.1%} matched by B)",
         f"- `{name_b}` boxes: {c['model_b_boxes']:,} ({c['model_b_agreement_rate']:.1%} matched by A)",
         f"- Combined IoU >= 0.50 consensus rate: **{c['combined_iou50_agreement']:.1%}**",
-        f"- Fused detections/image: mean **{dp['fused_mean']}**, median **{dp['fused_median']}**, p90 **{dp['fused_p90']}**, max **{dp['fused_max']}**, empty images **{dp['fused_empty_images']}**",
+        f"- Fused detections/image at `conf >= {conf}`: mean **{dp['fused_mean']}**, median **{dp['fused_median']}**, "
+        f"p90 **{dp['fused_p90']}**, max **{dp['fused_max']}**, images with none **{dp['fused_empty_images']}**",
         "",
         "## Class Distribution Check (Preds vs. Reference Ground Truth)",
         "",
@@ -277,6 +288,8 @@ def main() -> None:
     p.add_argument("--audit-conf", type=float, default=0.25)
     args = p.parse_args()
 
+    if args.audit_dir and len(args.preds) != 2:
+        p.error("--audit-dir compares exactly two prediction sets")
     loaded = [_load_by_image(spec, args.split) for spec in args.preds]
     paths = image_paths(args.split)
     fused_by_img: dict[int, Detections] = {}

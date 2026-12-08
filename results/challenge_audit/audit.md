@@ -1,11 +1,11 @@
 # Unlabeled Self-Verification Audit (`test-challenge`, 1580 images)
 
-Cross-model consensus between `scale_yolo26m_640:tiled640_o25_wbf` and `res_yolo26s_960:tiled960_o25_wbf` at `conf >= 0.25` (same-class IoU >= 0.50):
+Cross-model consensus between `scale_yolo26m_640:tiled640_o25_wbf` and `res_yolo26s_960:tiled960_o25_wbf` at `conf >= 0.25` (one-to-one same-class pairs at IoU >= 0.50):
 
-- `scale_yolo26m_640:tiled640_o25_wbf` boxes: 93,835 (71.8% matched by B)
-- `res_yolo26s_960:tiled960_o25_wbf` boxes: 87,324 (76.3% matched by A)
-- Combined IoU >= 0.50 consensus rate: **74.0%**
-- Fused detections/image: mean **53.3**, median **39.0**, p90 **112.1**, max **386**, empty images **1**
+- `scale_yolo26m_640:tiled640_o25_wbf` boxes: 93,835 (69.8% matched by B)
+- `res_yolo26s_960:tiled960_o25_wbf` boxes: 87,324 (75.1% matched by A)
+- Combined IoU >= 0.50 consensus rate: **72.4%**
+- Fused detections/image at `conf >= 0.25`: mean **53.3**, median **39.0**, p90 **112.1**, max **386**, images with none **1**
 
 ## Class Distribution Check (Preds vs. Reference Ground Truth)
 

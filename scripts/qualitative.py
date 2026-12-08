@@ -31,6 +31,7 @@ import numpy as np
 from visdrone_yolo.evaluation import (
     CLASS_NAMES, OCCLUSION_NAMES, box_iou, drop_ignored, image_paths, load_ground_truth, match_image, xywh_to_xyxy,
 )
+from visdrone_yolo.inference import read_image
 from visdrone_yolo.paths import RESULTS_DIR, RUNS_DIR
 
 # BGR versions of a CVD-checked categorical trio (blue / orange / aqua); identity is also given by the legend.
@@ -286,7 +287,7 @@ def main() -> None:
     paths = image_paths(args.split)
     chosen = select_images(args.select, gt_by_img, image_ids, per_image, args.seed)
     for i in chosen:
-        image = cv2.imread(str(paths[i]))
+        image = read_image(paths[i])
         h, w = image.shape[:2]
         gts, ignored = gt_by_img.get(i, []), gt["ignore"].get(i, [])
         window = densest_window(gts, w, h)

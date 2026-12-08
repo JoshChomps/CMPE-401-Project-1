@@ -128,7 +128,8 @@
           0.0647,
           0.0749
         ],
-        "p_delta_le_0": 0.0
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
       },
       "AP50": {
         "delta": 0.0985,
@@ -136,7 +137,8 @@
           0.0898,
           0.1059
         ],
-        "p_delta_le_0": 0.0
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
       },
       "AP_small": {
         "delta": 0.0675,
@@ -144,7 +146,8 @@
           0.0606,
           0.0738
         ],
-        "p_delta_le_0": 0.0
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
       }
     },
     "scale_yolo26m_640:full": {
@@ -154,7 +157,8 @@
           0.04,
           0.0488
         ],
-        "p_delta_le_0": 0.0
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
       },
       "AP50": {
         "delta": 0.0631,
@@ -162,7 +166,8 @@
           0.0564,
           0.0701
         ],
-        "p_delta_le_0": 0.0
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
       },
       "AP_small": {
         "delta": 0.0398,
@@ -170,7 +175,8 @@
           0.0342,
           0.0457
         ],
-        "p_delta_le_0": 0.0
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
       }
     },
     "res_yolo26s_960:full_nmsfree": {
@@ -180,7 +186,8 @@
           0.0607,
           0.0711
         ],
-        "p_delta_le_0": 0.0
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
       },
       "AP50": {
         "delta": 0.0854,
@@ -188,7 +195,8 @@
           0.0772,
           0.0933
         ],
-        "p_delta_le_0": 0.0
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
       },
       "AP_small": {
         "delta": 0.0644,
@@ -196,7 +204,8 @@
           0.0572,
           0.0721
         ],
-        "p_delta_le_0": 0.0
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
       }
     },
     "scale_yolo26m_640:full_nmsfree": {
@@ -206,7 +215,8 @@
           0.0371,
           0.0473
         ],
-        "p_delta_le_0": 0.0
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
       },
       "AP50": {
         "delta": 0.0543,
@@ -214,7 +224,8 @@
           0.0471,
           0.0622
         ],
-        "p_delta_le_0": 0.0
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
       },
       "AP_small": {
         "delta": 0.0403,
@@ -222,7 +233,8 @@
           0.0348,
           0.0461
         ],
-        "p_delta_le_0": 0.0
+        "p_delta_le_0": 0.0,
+        "p_two_sided": 0.002
       }
     }
   }

@@ -85,7 +85,7 @@
           0.0036
         ],
         "p_delta_le_0": 0.575,
-        "p_two_sided": 0.85
+        "p_two_sided": 0.8511
       },
       "AP50": {
         "delta": -0.0002,
@@ -94,7 +94,7 @@
           0.0059
         ],
         "p_delta_le_0": 0.524,
-        "p_two_sided": 0.952
+        "p_two_sided": 0.953
       },
       "AP_small": {
         "delta": -0.0063,
@@ -103,7 +103,7 @@
           -0.0019
         ],
         "p_delta_le_0": 0.996,
-        "p_two_sided": 0.008
+        "p_two_sided": 0.01
       }
     },
     "_ensemble:m640wbf_s960wbf_i60": {
@@ -114,7 +114,7 @@
           0.0243
         ],
         "p_delta_le_0": 0.0,
-        "p_two_sided": 0.0
+        "p_two_sided": 0.002
       },
       "AP50": {
         "delta": 0.0328,
@@ -123,7 +123,7 @@
           0.0363
         ],
         "p_delta_le_0": 0.0,
-        "p_two_sided": 0.0
+        "p_two_sided": 0.002
       },
       "AP_small": {
         "delta": 0.014,
@@ -132,7 +132,7 @@
           0.0167
         ],
         "p_delta_le_0": 0.0,
-        "p_two_sided": 0.0
+        "p_two_sided": 0.002
       }
     }
   }
