@@ -30,11 +30,11 @@ Collected by the AISKYEYE team at Tianjin University from drone-mounted cameras 
 
 ## 3. Required Deliverables Mapping
 
-| Section | Requirement | Primary Artifacts |
+| Section | Requirement | Where it is answered |
 | --- | --- | --- |
-| **Part I — Baseline Model** | Train YOLOv11 or YOLO26 baseline; record train/val loss, mAP, Precision, Recall | `runs/`, `results/` baseline metrics & plots |
-| **Part II — Loss Curve & Fitting Analysis** | Plot train vs. val loss; diagnose convergence, overfitting, underfitting referencing dataset size & model capacity | Loss curve plots & fitting diagnosis report |
-| **Part III — Structured Experimental Design** | At least one round of controlled experiments (scale, resolution, augmentation, LR schedule, batch size, epochs) | `configs/experiments.yaml` + quantitative ablation tables |
-| **Part IV — Iterative Model Improvement** | At least one deep-learning improvement cycle with comparison table, discussion, and justification | Iteration logs & ablation deltas |
-| **Part V — Multi-Version Comparison (Optional)** | Compare YOLO26 / YOLO11 against YOLOv8 (or YOLOv5/v9/v10) across accuracy, size, speed, confusion matrix | Unified benchmark table & Pareto plot |
-| **Competition (`testset-challenge`)** | Generate and verify predictions on the unannotated `test-challenge` split | Prediction export, visual overlays & consensus checks |
+| **Part I — Baseline Model** | Train a YOLO11 or YOLO26 baseline; record train/val loss, mAP, Precision, Recall | [README, Part I](../README.md#part-i--baseline-model); `results/baseline_yolo26n_640/` |
+| **Part II — Loss Curve & Fitting Analysis** | Plot train vs. val loss; diagnose convergence, overfitting, underfitting referencing dataset size & model capacity | [README, Part II](../README.md#part-ii--loss-curves-and-fitting-analysis); `results/<run>/loss_curves.png`, `summary.json` |
+| **Part III — Structured Experimental Design** | At least one round of controlled experiments (scale, resolution, augmentation, LR schedule, batch size, epochs) | [README, Part III](../README.md#part-iii--structured-experiments); `configs/experiments.yaml` |
+| **Part IV — Iterative Model Improvement** | At least one deep-learning improvement cycle with comparison table, discussion, and justification | [README, Part IV](../README.md#part-iv--iterative-model-improvement) (three cycles); `results/bootstrap/` |
+| **Part V — Multi-Version Comparison (Optional)** | Compare YOLO26 / YOLO11 against YOLOv8 (or YOLOv5/v9/v10) across accuracy, size, speed, confusion matrix | [README, Part V](../README.md#part-v--multi-version-yolo-comparison); `results/speed_benchmark.md` |
+| **Competition (`testset-challenge`)** | Generate and verify predictions on the unannotated `test-challenge` split | [README, Competition](../README.md#competition-submission-test-challenge); `results/challenge_audit/` |

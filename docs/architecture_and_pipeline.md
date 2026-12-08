@@ -33,7 +33,7 @@ flowchart LR
 | **Detection Head** | Decoupled + DFL (16 bins) | Decoupled + DFL (16 bins) | **DFL removed**; native **NMS-free dual-head** (one-to-many + one-to-one) |
 | **Post-Processing** | Requires NMS | Requires NMS | **Native end-to-end (NMS-free)**, eliminating dense-crowd NMS suppression sensitivity |
 | **Small-Object Enhancements** | Standard FPN+PAN (P3–P5) | C2PSA spatial attention helps small cues | **ProgLoss + STAL** (Small-Target-Aware Label Assignment) tailored for tiny objects |
-| **Default Optimizer** | SGD / AdamW | SGD / AdamW | **MuSGD** (SGD + Muon-inspired momentum orthogonalization for smoother loss convergence) |
+| **Optimizer** | Any | Any | Introduced **MuSGD** (SGD + Muon-inspired momentum orthogonalization). In Ultralytics 8.4, `optimizer=auto` picks AdamW under 10k iterations and MuSGD above for all three families. Every run in this study pins SGD; MuSGD is tested as an ablation. |
 
 ### Why This Matters for VisDrone2019-DET
 

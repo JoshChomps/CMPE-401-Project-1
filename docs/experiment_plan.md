@@ -18,15 +18,15 @@ For each baseline and major experiment, plot `train` vs. `val` loss components s
 
 ## 3. Part III — Structured Controlled Experiments
 
-Each round holds all other variables fixed and modifies one axis (defined in [configs/experiments.yaml](../configs/experiments.yaml)):
+Each round holds all other variables fixed and modifies one axis (defined in [configs/experiments.yaml](../configs/experiments.yaml)). Axes 1, 2 (640 vs. 960) and 4 were trained, together with a seed-noise control (`seed1_yolo26n_640`); axis 3, axis 5 and 1280 px were pruned because Part II located the bottleneck in resolution and capacity rather than optimisation (see the README, Part III).
 
 1. **Model Capacity:** `yolo26n` vs. `yolo26s` vs. `yolo26m` at `imgsz=640`.
-2. **Input Resolution:** `640` vs. `960` vs. `1280` using `yolo26s` (quantifying small-object gain vs. VRAM/throughput cost).
-3. **Data Augmentation Strategy:** Default mosaic vs. mosaic + MixUp (`0.15`) vs. reduced mosaic (`0.5`).
+2. **Input Resolution:** `640` vs. `960` using `yolo26s` (quantifying small-object gain vs. VRAM/throughput cost). `1280` is defined but not trained (13–14 GPU-hours).
+3. **Data Augmentation Strategy (pruned):** Default mosaic vs. mosaic + MixUp (`0.15`) vs. reduced mosaic (`0.5`).
    - *Design note:* Ultralytics `copy_paste` only pastes instance segments and returns early when an image has none, so on box-only VisDrone labels it is a silent no-op. MixUp works on box labels and replaces it as the "stronger" strategy.
 4. **Optimizer:** SGD (`lr0=0.01`, used for every other run) vs. MuSGD on `yolo26n` at `640`.
    - *Design note:* runs pin `optimizer: SGD`. Ultralytics' `optimizer=auto` ignores `lr0` and switches between AdamW (`lr=0.000714`, under 10k iterations, i.e. our 50-epoch runs) and MuSGD (`lr=0.01`, the 100-epoch run), which would confound the LR, epoch, and cross-family comparisons.
-5. **Learning Rate Schedule & Horizon:** Cosine LR vs. linear LR, `50` vs. `100` epochs with early-stopping patience.
+5. **Learning Rate Schedule & Horizon (pruned):** Cosine LR vs. linear LR, `50` vs. `100` epochs with early-stopping patience.
 
 ## 4. Part IV — Iterative Model Improvement Cycle
 
@@ -34,13 +34,14 @@ Every cycle follows the required causal structure:
 
 > **Baseline -> Experimental Settings -> Controlled Modification -> Evaluation -> Analysis -> Conclusion**
 
-Planned cycles:
+Cycles, numbered as in the README:
 
-1. **Iteration 1 — Regularization & Overfitting Control (deferred):** Part II found no overfitting (validation loss lowest in the final epoch for every baseline), so this cycle is only re-enabled if the `s`/`m` curves show a widening train/val gap.
-2. **Iteration 2 — Architectural Small-Object Enhancement (P2 Stride-4 Head):** `yolo26s-p2.yaml` vs. a matched control `yolo26s.yaml` at 640 px, both transferring exactly layers 0–16 (backbone + shared top-down path) from `yolo26s.pt` and training the rest from scratch (`scripts/train.py: partial_transfer_model`). Ultralytics' index-based `.load()` is avoided: for the P2 model it copies 12 tensors into semantically different layers.
-3. **Iteration 3 (done, reported as Part IV Cycle 1) — High-Resolution Tiled Inference & WBF:** Apply overlapping patch slicing (`640×640` or `960×960`, 25% overlap) + NMS or Weighted Boxes Fusion and verify recall/precision trade-offs on `val` and `test-dev`.
+1. **Cycle 1 (adopted) — Tiled Inference & WBF:** Apply overlapping patch slicing (`640×640` or `960×960`, 25% overlap) + NMS or Weighted Boxes Fusion and verify recall/precision trade-offs on `val` and `test-dev`.
    - *Implementation (`scripts/predict_eval.py --tiled`):* tiles are predicted in one GPU batch at native pixel scale, plus one full-image pass for large objects. Tile boxes touching an interior tile border are dropped (for objects smaller than `overlap * slice_size`, i.e., `160 px` at `640 px` / 25% overlap, the overlap guarantees the whole object appears in a neighbouring tile; larger objects rely on the full-frame pass). Boxes are merged per class with NMS or WBF (`score_mode="max"` for single-model tiled merging), and `--merge nms|wbf` is itself a controlled variable.
-4. **Iteration 4 (done, reported as Part IV Cycle 3) — Multi-Model WBF Ensemble:** Fuse the two complementary top detectors (`yolo26m@640` tiled-640 WBF + `yolo26s@960` tiled-960 WBF) using `wbf_ensemble` (`scripts/ensemble_eval.py`, `iou_thr=0.60`), validated on `val`, verified on held-out `test-dev`, and exported for `test-challenge`.
+2. **Cycle 2 (not adopted) — Architectural Small-Object Enhancement (P2 Stride-4 Head):** `yolo26s-p2.yaml` vs. a matched control `yolo26s.yaml` at 640 px, both transferring exactly layers 0–16 (backbone + shared top-down path) from `yolo26s.pt` and training the rest from scratch (`scripts/train.py: partial_transfer_model`). Ultralytics' index-based `.load()` is avoided: for the P2 model it copies 12 tensors into semantically different layers.
+3. **Cycle 3 (adopted) — Multi-Model WBF Ensemble:** Fuse the two complementary top detectors (`yolo26m@640` tiled-640 WBF + `yolo26s@960` tiled-960 WBF) using `wbf_ensemble` (`scripts/ensemble_eval.py`, `iou_thr=0.60`), validated on `val`, verified on held-out `test-dev`, and exported for `test-challenge`.
+
+A regularization / overfitting-control cycle (`iter_1_regularization_control`) is defined but was not run: Part II found no overfitting in any of the 11 runs (validation loss at its minimum in epoch 49 or 50), so it would target a problem the models do not have.
 
 ## 5. Part V — Multi-Version YOLO Comparison
 
