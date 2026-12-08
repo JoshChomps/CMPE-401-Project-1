@@ -29,9 +29,9 @@ flowchart LR
 
 | Feature | YOLOv8 | YOLO11 | YOLO26 |
 | --- | --- | --- | --- |
-| **Backbone / Neck Blocks** | C2f + SPPF | C3k2 + SPPF + C2PSA (spatial attention) | Streamlined edge-optimized backbone/neck |
+| **Backbone / Neck Blocks** | C2f + SPPF | C3k2 + SPPF + C2PSA (spatial attention) | Updated C3k2 + SPPF + C2PSA backbone/neck |
 | **Detection Head** | Decoupled + DFL (16 bins) | Decoupled + DFL (16 bins) | **DFL removed**; native **NMS-free dual-head** (one-to-many + one-to-one) |
-| **Post-Processing** | Requires NMS | Requires NMS | **Native end-to-end (NMS-free)**, eliminating dense-crowd NMS suppression sensitivity |
+| **Post-Processing** | Requires NMS | Requires NMS | **End-to-end one-to-one head** (no NMS required) |
 | **Small-Object Enhancements** | Standard FPN+PAN (P3–P5) | C2PSA spatial attention helps small cues | **ProgLoss + STAL** (Small-Target-Aware Label Assignment) tailored for tiny objects |
 | **Optimizer** | Any | Any | Introduced **MuSGD** (SGD + Muon-inspired momentum orthogonalization). In Ultralytics 8.4, `optimizer=auto` picks AdamW under 10k iterations and MuSGD above for all three families. Every run in this study pins SGD; MuSGD is tested as an ablation. |
 

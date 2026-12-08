@@ -19,7 +19,7 @@ This project builds a reproducible experimental pipeline for real-time aerial ob
 
 Collected by the AISKYEYE team at Tianjin University from drone-mounted cameras across diverse urban and suburban scenes.
 
-- **Key challenges:** Very high object density, extreme dominance of small and ultra-small targets (`< 32×32` px), heavy occlusion, motion blur, and strong class imbalance.
+- **Key challenges:** Very high object density, heavy share of small and ultra-small targets (`< 32×32` px), heavy occlusion, motion blur, and strong class imbalance.
 - **10 evaluated categories:** `pedestrian` (0), `people` (1), `bicycle` (2), `car` (3), `van` (4), `truck` (5), `tricycle` (6), `awning-tricycle` (7), `bus` (8), `motor` (9).
 - **Ignored labels:** VisDrone raw class `0` (`ignored regions`) and class `11` (`others`), as well as `score == 0` entries, are excluded during YOLO label conversion.
 - **Splits:**

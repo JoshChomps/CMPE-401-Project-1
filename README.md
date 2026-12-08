@@ -3,12 +3,12 @@
 **CMPE 401 — Instructor-defined Project 1** · *Design, Optimization, and Comparative Evaluation of Modern YOLO
 Models for Real-World Object Detection*
 
-Drone images are hard for detectors. A VisDrone frame is 1,360–2,000 px wide, and most of its objects are a few
-pixels across. This project builds a complete, reproducible pipeline around Ultralytics YOLO26 on
-**VisDrone2019-DET** and works through the course's five parts: a baseline, a fitting analysis of its loss
-curves, controlled experiments, theory-driven improvement cycles, and a comparison with YOLO11 and YOLOv8. Every
-model was selected on `val`, every claimed gain carries a 95% bootstrap confidence interval, and the final choices
-were confirmed on the untouched `test-dev` split before a `test-challenge` submission was exported.
+Detecting objects in drone footage is difficult because frames are 1,360–2,000 px wide while most targets are only
+a few pixels across. This project fine-tunes and evaluates Ultralytics YOLO26 on **VisDrone2019-DET** across the five
+parts of the assignment: a baseline, a fitting analysis of its loss curves, controlled experiments, theory-driven
+improvement cycles, and a comparison with YOLO11 and YOLOv8. Every model was selected on `val`, every claimed gain
+carries a 95% bootstrap confidence interval, and the final choices were confirmed on the untouched `test-dev` split
+before a `test-challenge` submission was exported.
 
 | Step | Model and inference | `val` COCO AP | `test-dev` COCO AP |
 | :--- | :--- | :---: | :---: |
@@ -25,19 +25,21 @@ were confirmed on the untouched `test-dev` split before a `test-challenge` submi
 
 ## Key Findings
 
-1. **The bottleneck is pixels, not overfitting.** 60% of training boxes are under 32×32 px, and the 640 px
-   baseline recalls only 19% of objects under 16 px. No run overfits: validation loss is at or within 0.3% of its
+1. **Most errors come from object size rather than overfitting.** 60% of training boxes are under 32×32 px, and the
+   640 px baseline recalls only 19% of objects under 16 px. No run overfits: validation loss is at or within 0.3% of its
    minimum in the final epochs of all 11 runs (Part II).
-2. **Tiled inference is free accuracy.** Predicting 640 px tiles at native resolution adds +0.059 AP to the
-   baseline (95% CI [+0.054, +0.064]) without retraining, and every model gains (Part IV, cycle 1).
-3. **Resolution beats capacity.** Training YOLO26s at 960 px instead of 640 px gains +0.070 AP. Doubling the
-   model to YOLO26m gains +0.044, at more compute (Part III).
-4. **The YOLO generation matters least.** YOLO26, YOLO11 and YOLOv8 differ by under 0.01 AP, and the winner flips
-   with model scale and optimizer. Resolution, tiling and scale each matter several times more (Part V).
-5. **A stride-4 P2 head helps only where tiling is absent.** It adds +0.014 AP on full frames but nothing once
-   tiling is used, because both fix the same deficit (Part IV, cycle 2).
-6. **The results hold up.** Every ranking found on `val` reproduces on the 1,610-image `test-dev` holdout. A
-   pipeline audit found and fixed six bugs, including one that had inflated an early result (Pipeline Audit).
+2. **Tiled inference gives a large jump with no retraining.** Predicting 640 px tiles at native resolution adds +0.059
+   AP to the baseline (95% CI [+0.054, +0.064]), and every model gains (Part IV, cycle 1).
+3. **Higher input resolution helps more than a bigger backbone.** Training YOLO26s at 960 px instead of 640 px gains
+   +0.070 AP. Doubling the model to YOLO26m gains +0.044, at more compute. On `test-dev` the 960 px gain is largest on
+   the four smallest classes, +46–66% AP against 13–31% for the rest (Part III, Final Evaluation).
+4. **Model generation makes a smaller difference than resolution, tiling, or scale.** YOLO26, YOLO11 and YOLOv8
+   differ by under 0.01 AP, and the winner flips with model scale and optimizer (Part V).
+5. **A stride-4 P2 head only helps on full frames.** It adds +0.014 AP on full frames but nothing once tiling is
+   used, because both fix the same resolution deficit (Part IV, cycle 2).
+6. **Validation rankings carry over to `test-dev`.** Every ranking found on `val` reproduces on the 1,610-image
+   `test-dev` holdout. A pipeline audit found and fixed six bugs, including one that had inflated an early result
+   (Pipeline Audit).
 
 ## Contents
 
@@ -171,9 +173,27 @@ regions are kept for evaluation. Full audit: [`results/dataset_audit.json`](resu
 | test-dev | 1,610 | 75,102 | 46.6 / 461 | 67.7% | 36.4% |
 | test-challenge | 1,580 | unlabelled | — | — | — |
 
-Three properties shape every result below: objects are tiny (two thirds of `val` boxes are under 32×32 px), scenes
+Three things about the dataset explain most of what happens later: objects are tiny (two thirds of `val` boxes are under 32×32 px), scenes
 are crowded (up to 902 objects in one image), and classes are imbalanced (`car` is 42% of training boxes,
 `awning-tricycle` 0.9%).
+
+What matters to the detector is an object's size *after* the frame is resized to the network input. YOLO26, YOLO11
+and YOLOv8 detect on feature maps with strides 8, 16 and 32, so an object smaller than 8 px falls inside a single
+cell of the finest map.
+
+![Cumulative share of training boxes by size at 640 and 960 px input](results/box_size_vs_stride.png)
+
+| Boxes smaller than one stride-8 cell | train | val | test-dev |
+| :--- | :---: | :---: | :---: |
+| at 640 px input | 33.3% | 31.0% | 40.5% |
+| at 960 px input | 16.7% | 13.4% | 23.9% |
+
+*Box size is sqrt(w·h) after resizing the long side to the input size
+([`scripts/plot_box_sizes.py`](scripts/plot_box_sizes.py), [`results/box_sizes.json`](results/box_sizes.json)).*
+
+At 640 px a third of all objects, and almost three quarters of pedestrians and people in `test-dev`, are below that
+limit. Training at 960 px halves the share. That size shift is what the resolution, tiling, and P2 experiments in
+Parts III and IV are testing.
 
 ---
 
@@ -212,7 +232,14 @@ epoch 50.
 
 **Reading the gap.** Training loss sits *above* validation loss for the first 40 epochs and drops below it when
 mosaic augmentation switches off (dotted line). Mosaic batches stitch four randomly scaled images together and are
-harder than clean validation images, so the absolute train/val gap is biased. The trend is what diagnoses fitting.
+harder than clean validation images, so the absolute train/val gap is biased. Because of that offset, the curve trend
+matters more than the raw gap.
+
+**What the YOLO26 curves measure.** YOLO26 trains two heads at once, and Ultralytics logs the box, classification
+and L1 losses of the one-to-one (NMS-free) branch only. The objective it optimises also includes the one-to-many
+branch, whose weight decays from 0.8 to 0.1 over training, and mAP is measured through that one-to-many head.
+YOLO11 and YOLOv8 have a single head and log its losses (with a DFL term instead of L1). The curves are therefore
+read for their trends; absolute loss values are not compared across model families.
 
 **Overfitting: none.** Validation loss reaches its minimum in the final epoch for both baselines and never rises,
 and the gap after epoch 40 stays small (0.12 for YOLO26n, 0.15 for YOLO11n). The reason is **dataset size relative
@@ -221,7 +248,7 @@ parameters of a 2.5 M-parameter nano model. Augmentation enlarges that further, 
 so much instance-level variety in 50 epochs.
 
 **Underfitting: yes, caused by resolution and capacity.** Both baselines plateau low (mAP50-95 0.18, recall 0.34),
-and recall collapses with object size: 0.88 for objects over 96 px, but 0.19 for objects under 16 px (official
+and recall drops sharply for smaller boxes: 0.88 for objects over 96 px, but 0.19 for objects under 16 px (official
 protocol, best-F1 operating point). VisDrone frames are 1,360–2,000 px wide, so at 640 px input a 16 px pedestrian
 shrinks to 5–7 px, smaller than one cell of the stride-8 feature map that detects small objects. Rare classes add
 a second, data-limited form of underfitting (`awning-tricycle`: 0.9% of boxes, 0.07 AP). YOLO11n and YOLOv8n were
@@ -232,12 +259,12 @@ never rises more than 0.3% above it. The larger and higher-resolution models (YO
 YOLO26s@960, the P2 control and YOLO26n with MuSGD) show a mild plateau instead: over the last 10 epochs validation
 loss flattens while training loss keeps falling, leaving a classification-loss gap of +0.13 to +0.15
 ([YOLO26m curves](results/scale_yolo26m_640/loss_curves.png),
-[YOLO26s@960 curves](results/res_yolo26s_960/loss_curves.png)). That is the first sign of capacity outgrowing the
-data, not overfitting.
+[YOLO26s@960 curves](results/res_yolo26s_960/loss_curves.png)). This looks more like capacity starting to saturate
+on the training set than classic overfitting.
 
-**What this motivates.** Underfitting from resolution and capacity points directly at the Part III axes (model
-scale, input resolution) and the Part IV cycles (tiling, a high-resolution P2 head, ensembling). Regularization
-would target a problem the models do not have, so it was not pursued.
+**Takeaway for later runs.** Since the main problem is small-object resolution and capacity rather than overfitting,
+Part III focuses on model scale and input size, Part IV tests tiling, a P2 head, and ensembling, and extra
+regularization was skipped.
 
 ---
 
@@ -249,6 +276,9 @@ would target a problem the models do not have, so it was not pursued.
 NMS-free one-to-one head. NMS can keep one class per box (*single-label*, Ultralytics' `predict` default) or every
 class above the threshold (*multi-label*, Ultralytics' `val`). Weights (YOLO26n baseline) and data (548 `val`
 images) are fixed; only post-processing changes.
+
+**Hypothesis.** The NMS-free head, designed to avoid suppressing neighbours in crowds, matches the NMS head on AP and
+beats it in dense frames.
 
 | Variant | COCO AP | AP50 | AP small | AR@1000 | ΔAP vs. row 1 [95% CI] | Best F1 | Duplicate FPs |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | ---: |
@@ -269,10 +299,11 @@ variant's F1-optimal confidence ([breakdown](results/qualitative/yolo26n_nms_vs_
    it must be compared with multi-label NMS. Then the NMS head leads by 0.004 AP, and it does so on every YOLO26
    model trained (YOLO26s: 0.235 vs. 0.230). The NMS-free head finds more objects (AR@1000 +0.026) but ranks them
    less well.
-3. **The NMS-free head is not the answer to crowds.** It leaves 9× more duplicate boxes in crowded scenes, and its
+3. **The NMS-free head still struggles in crowds.** It leaves 9× more duplicate boxes in crowded scenes, and its
    recall in frames with over 100 objects is *lower* than the NMS path (0.398 vs. 0.412).
 
-**Conclusion.** Evaluate and submit with the one-to-many head and multi-label NMS, since AP rewards it; deploy at a
+**Conclusion.** Hypothesis not supported: matched for protocol, the NMS head is slightly more accurate overall and
+in crowds. Evaluate and submit with the one-to-many head and multi-label NMS, since AP rewards it; deploy at a
 fixed threshold with single-label NMS. The NMS-free head's real advantage is latency (1.3 ms vs. 3.4 ms of
 post-processing, Part V).
 
@@ -287,7 +318,7 @@ COCO AP on `val`, full frame / tiled. Δ: paired bootstrap, official protocol, 9
 | Model scale | YOLO26 n → s → m, 640 px | 0.175 / 0.231 → 0.235 / 0.284 → **0.278 / 0.327**; s → m ΔAP +0.044 [+0.040, +0.049] / +0.044 [+0.039, +0.049] |
 | Input resolution | YOLO26s, 640 → 960 px | 0.235 / 0.284 → **0.304 / 0.324**; ΔAP +0.070 [+0.065, +0.075] / +0.039 [+0.034, +0.044] |
 
-**Training noise sets the bar.** A bootstrap interval covers image sampling, not training randomness, so we
+**Seed-to-seed noise.** A bootstrap interval covers image sampling, not training randomness, so we
 retrained YOLO26n with a different seed. AP moved by 0.001–0.002, so we treat differences under about 0.003 AP as
 unresolved. Every effect reported below is many times larger.
 
@@ -296,7 +327,9 @@ caveats: Ultralytics' `optimizer=auto` would have chosen AdamW for this schedule
 iterations), and MuSGD scales the learning rate of some parameter groups, so it is not a pure like-for-like
 swap. Every other run pins SGD for a uniform recipe.
 
-**Resolution vs. capacity.** Both target the underfitting found in Part II, starting from YOLO26s at 640 px
+**Resolution vs. capacity.** Both target the underfitting found in Part II, starting from YOLO26s at 640 px.
+*Hypothesis:* if the deficit is pixels rather than model size, training at 960 px should gain more than doubling the
+model at similar compute, and the gain should concentrate on small objects
 ([`s_resolution_scale`](results/bootstrap/s_resolution_scale.md),
 [`s_resolution_scale_tiled`](results/bootstrap/s_resolution_scale_tiled.md),
 [`res960_tiling`](results/bootstrap/res960_tiling.md)):
@@ -310,21 +343,24 @@ swap. Every other run pins SGD for a uniform recipe.
 *Tiled: NMS merge, 640 px tiles (960 px tiles for the 960 px model; 640 px tiles give the same AP). Latency:
 end-to-end per frame, RTX 4060, all models timed in one session (Part V).*
 
-1. **Resolution is the stronger and cheaper lever.** 640 → 960 px keeps the model the same size and gains +0.070
-   AP and +0.066 AP small. Doubling the model (s → m) gains +0.044 and +0.040 at 3.3× the GFLOPs. On full frames
-   YOLO26s at 960 px beats YOLO26m by 0.026 AP [+0.021, +0.030]. The small-object deficit is about pixels; extra
-   capacity pays off mostly on large objects.
-2. **Resolution and tiling overlap; capacity and tiling add up.** Tiling adds +0.049 AP to both 640 px models but
-   only +0.020 to the 960 px model, which already sees frames at 0.48–0.71× native scale instead of 0.32–0.47×.
-   Tiled, the two end level: YOLO26m leads by 0.004 AP [−0.000, +0.009], with a real edge on small objects (+0.010).
+1. **Input resolution gives more gain per FLOP than scaling the model.** 640 → 960 px keeps the model the same size
+   and gains +0.070 AP and +0.066 AP small. Doubling the model (s → m) gains +0.044 and +0.040 at 3.3× the GFLOPs.
+   On full frames YOLO26s at 960 px beats YOLO26m by 0.026 AP [+0.021, +0.030]. Giving the network more input pixels
+   helps small targets directly, whereas extra parameters mainly improve larger objects.
+2. **Tiling stacks better with model scale than with higher training resolution.** Tiling adds +0.049 AP to both
+   640 px models but only +0.020 to the 960 px model, which already sees frames at 0.48–0.71× native scale instead of
+   0.32–0.47×. Tiled, the two end level: YOLO26m leads by 0.004 AP [−0.000, +0.009], with a real edge on small
+   objects (+0.010).
 3. **No overfitting at any size.** Both converge at epoch 49–50 with validation loss at its minimum.
 
-**Pruned on purpose.** Augmentation, learning-rate schedule, 100-epoch and 1,280 px variants are defined in
+The hypothesis is supported, and the per-class `test-dev` results confirm it: the 960 px model gains 46–66% AP on
+the four smallest classes against 13–31% on the rest ([Final Evaluation](#final-evaluation-on-test-dev)).
+
+**Skipped ablations.** Augmentation, learning-rate schedule, 100-epoch and 1,280 px variants are defined in
 `configs/experiments.yaml` but were not trained: Part II showed the bottleneck is resolution and capacity rather
 than optimisation, and 1,280 px would have cost 13–14 GPU-hours.
 
-**Design corrections made while building the matrix**, each of which would have silently invalidated an
-experiment: Ultralytics' `copy_paste` is a no-op on box-only labels (replaced by MixUp); `optimizer=auto` ignores
+**Design corrections made while building the matrix**, which would otherwise have broken specific comparisons: Ultralytics' `copy_paste` is a no-op on box-only labels (replaced by MixUp); `optimizer=auto` ignores
 `lr0` (every run now pins SGD); the default `max_det=300` caps recall on images with up to 461 objects (raised to
 1,000); and `.load()` copied 12 pretrained tensors into the wrong layers of the P2 model (replaced by an explicit,
 verified transfer).
@@ -334,7 +370,7 @@ verified transfer).
 ## Part IV — Iterative Model Improvement
 
 Each cycle follows *Baseline → Experimental settings → Controlled modification → Evaluation → Analysis →
-Conclusion*, and each targets the deficit diagnosed in Part II: small objects lose too many pixels.
+Conclusion*, and each is aimed at the small-object resolution bottleneck from Part II.
 
 ### Cycle 1: slicing-aided tiled inference (adopted)
 
@@ -342,6 +378,9 @@ Conclusion*, and each targets the deficit diagnosed in Part II: small objects lo
 
 **Justification.** At 640 px a 16 px pedestrian becomes 5–7 px. Tiles at native resolution show it at full size
 to the same model, so no retraining is needed.
+
+**Hypothesis.** Tiling raises AP, with the gain growing as objects get smaller and scenes denser, and close to zero
+for large objects that the full frame already resolves.
 
 **Experimental settings.** Same weights, same 548 `val` images, official protocol for the confidence intervals.
 
@@ -370,16 +409,16 @@ Recall at each mode's best-F1 operating point
 | Dense frames (> 100 objects) | 0.417 | 0.503 | **+0.086** |
 | Sparse frames (< 30 objects) | 0.616 | 0.650 | +0.034 |
 
-**Analysis.** The gain lands exactly where Part II located the deficit: it grows as objects shrink and as scenes
-get denser, and it nearly vanishes for large objects. Precision rises too (0.640 → 0.678 at best F1), so the extra
-recall is not bought with false positives. Every model gains: YOLO11n and YOLOv8n 0.182 → 0.237, YOLO11s 0.227 →
+**Analysis.** Most of the improvement shows up on the smallest targets and densest frames, with almost no change on
+objects ≥ 96 px. Precision also goes up (0.640 → 0.678 at best F1), so the higher recall does not come at the cost of
+extra false positives. Every model gains: YOLO11n and YOLOv8n 0.182 → 0.237, YOLO11s 0.227 →
 0.274, YOLO26s 0.235 → 0.284, YOLO26m 0.278 → 0.327. WBF beats NMS as the merge step on every model tested
 (+0.004–0.005 AP), because it averages the coordinates of overlapping boxes instead of discarding all but one.
 The one cost is on large objects: AP large drops slightly for 10 of the 11 models (by 0.005–0.037), because
 clipped fragments of objects wider than the 160 px overlap can survive the merge.
 
-**Conclusion.** Adopted. Tiling costs about 2.5× the inference time (45 → 112 ms per frame for YOLO26n) for up to
-+0.06 AP, with no retraining.
+**Conclusion.** The results match the hypothesis, so tiled inference is adopted. It costs about 2.5× the inference
+time (45 → 112 ms per frame for YOLO26n) for up to +0.06 AP, with no retraining.
 
 ![Full image vs. tiled on the densest val frame](results/qualitative/yolo26n_full_vs_tiled_nms/panels/0000295_02400_d_0000033.jpg)
 
@@ -393,6 +432,9 @@ COCO AP 0.220.
 
 **Justification.** YOLO's smallest detection level has stride 8, so a 6 px object occupies less than one cell. A
 stride-4 (P2) level gives it 1.5 cells, the architectural counterpart of tiling.
+
+**Hypothesis.** Against a control with the same weight transfer, the P2 head raises AP on small objects, on full
+frames and with tiling.
 
 **Experimental settings.** The `s`-scale recipe (640 px, batch 8). The P2 architecture inserts layers, so only
 layers 0–16 (backbone and shared top-down path) can keep pretrained weights. Comparing with a fully pretrained
@@ -418,12 +460,13 @@ P2 head is the only difference.
    objects under 16 px rises from 0.228 to 0.259
    ([breakdown](results/qualitative/p2_head_vs_control/breakdown.md)).
 2. **With tiling the gain disappears.** In a native-resolution tile a 16 px pedestrian already spans two stride-8
-   cells, so the extra level adds little. Tiling, higher resolution and a P2 head all fix the same deficit.
+   cells, so the extra level adds little. Once objects are scaled up by tiling, the stride-4 head is largely redundant.
 3. **The weight transfer costs as much as the head gains.** The control is 0.015 AP below a fully pretrained
    YOLO26s, so the P2 model only catches up with it on full frames and stays 0.015 behind it tiled. A fair test
    of a pretrained P2 model would need COCO-pretrained P2 weights, which Ultralytics does not publish.
 
-**Conclusion.** Not adopted. The P2 head is the right fix for full-frame inference at 640 px, but it sacrifices the
+**Conclusion.** The hypothesis holds on full frames only, so the P2 head is not adopted. It helps full-frame
+inference at 640 px, but it sacrifices the
 pretrained neck and brings nothing once tiling is used. Training at 960 px (+0.070 AP, all layers pretrained) is
 the better use of the same compute.
 
@@ -435,6 +478,8 @@ the better use of the same compute.
 small objects) are statistically tied but make different errors
 ([comparison](results/qualitative/res960_vs_scale_m/breakdown.md)). Fusing two models that disagree in different
 places should beat either one.
+
+**Hypothesis.** The fused ensemble beats the best single model by more than the 0.003 AP noise floor.
 
 **Experimental settings.** No retraining. YOLO26m with 640 px tiles and YOLO26s@960 with 960 px tiles, both with
 WBF merging; same 548 `val` images.
@@ -452,9 +497,37 @@ one box per model per cluster so neither model's duplicates can inflate a score;
 
 *Bootstrap: [`ensemble_val`](results/bootstrap/ensemble_val.md).*
 
-**Analysis and conclusion.** Adopted for the final evaluation and the competition submission. The ensemble adds
-+0.022 AP over the best single model and lifts `val` AP to 2.03× the baseline. Running two models costs about
-220 ms per frame, so it suits offline, accuracy-first use rather than real-time video.
+**Analysis and conclusion.** The results support the hypothesis, so the ensemble is adopted for the final evaluation
+and competition submission. It adds +0.022 AP over the best single model and lifts `val` AP to 2.03× the baseline.
+Running two models costs about 220 ms per frame, which is practical for offline batch evaluation or a competition
+submission, not real-time video.
+
+### Error analysis: baseline to final ensemble
+
+At each configuration's F1-optimal confidence on `val` (548 images, 38,609 non-ignored ground-truth objects,
+official protocol, IoU ≥ 0.50), moving from the 640 px YOLO26n baseline to the two-model WBF ensemble raises recall
+from 46.5% (17,966 TP / 20,643 FN) to 67.8% (26,183 TP / 12,426 FN) while reducing false positives from 10,119 to
+8,288 (precision 64.0% → 76.0%, F1 0.539 → 0.717;
+[`results/error_analysis.json`](results/error_analysis.json),
+[`scripts/plot_error_analysis.py`](scripts/plot_error_analysis.py)). Localisation errors drop by more than half
+(3,540 → 1,582) as higher resolution, tiling, and box fusion tighten boxes around small objects.
+
+![Error breakdown across study milestones](results/error_progression.png)
+
+![Normalized detection confusion matrices: baseline vs. final ensemble](results/confusion_matrix_comparison.png)
+
+In a detection confusion matrix, the diagonal shows per-class recall (true positives), off-diagonal cells show
+cross-class confusions, the bottom row (`missed (FN)`) shows undetected ground-truth objects, and the right column
+(`background (FP)`) shows unmatched false positives. The bottom-right corner (`—`) has no count because object
+detection has no discrete negative bounding boxes, so true negatives (TN) are undefined.
+
+Compared with the baseline, the ensemble recovers far more small targets (`pedestrian` 0.36 → 0.63, `motor`
+0.37 → 0.64, `bicycle` 0.12 → 0.36) and doubles recall on `truck` (0.25 → 0.56) and `tricycle` (0.20 → 0.49).
+Class confusion remains the largest false-positive category (4,724 of 8,288 FPs in the ensemble), concentrated in
+VisDrone's visually similar pairs: 24% of `van` instances are still labelled `car`, 15% of `awning-tricycle`
+instances are labelled `tricycle`, and 11% of `bicycle` instances are labelled `motor`. Note that these matrices
+are computed at each mode's F1-optimal threshold under the official ignored-region protocol; the per-run matrices
+linked in Parts I and V use Ultralytics' fixed `conf=0.25` validation plot.
 
 ---
 
@@ -527,9 +600,9 @@ on a shared laptop GPU, so it is indicative only. The `s`, `m`, 960 px and P2 mo
    [YOLO11n](results/baseline_yolo11n_640/eval_val_confusion_matrix_normalized.png) ·
    [YOLOv8n](results/cmp_yolov8n_640/eval_val_confusion_matrix_normalized.png)).
 
-**Conclusion.** For aerial small-object detection the choice of YOLO generation is a second-order decision.
-Inference strategy (tiling, +0.05–0.06 AP), input resolution (+0.07 AP) and model scale (+0.04–0.06 AP) each
-matter several times more.
+**Conclusion.** On VisDrone, switching YOLO generation makes a much smaller difference than changing how the model
+sees small objects. Inference strategy (tiling, +0.05–0.06 AP), input resolution (+0.07 AP) and model scale
+(+0.04–0.06 AP) each matter several times more.
 
 ---
 
@@ -567,6 +640,33 @@ Paired bootstrap on `test-dev` ([`test_dev_tiling_wbf`](results/bootstrap/test_d
 
 ![Validation vs. test-dev AP for every model](results/val_vs_testdev_comparison.png)
 
+**Per class: size explains both the val-to-test drop and the resolution gain.** AP50-95 from Ultralytics `val`;
+object sizes are for `test-dev` at 640 px input:
+
+| Class | Share of train boxes | Median size | Below stride 8 | YOLO26n, `val` | YOLO26n, `test-dev` | YOLO26s 640 → 960 px, `test-dev` | Gain from 960 px |
+| :--- | ---: | ---: | ---: | :---: | :---: | :---: | ---: |
+| people | 7.9% | 5.4 px | 73.6% | 0.090 | 0.039 | 0.054 → 0.089 | **+66%** |
+| pedestrian | 23.1% | 5.5 px | 71.1% | 0.147 | 0.085 | 0.121 → 0.176 | **+46%** |
+| motor | 8.6% | 8.8 px | 42.2% | 0.146 | 0.092 | 0.125 → 0.186 | **+49%** |
+| bicycle | 3.0% | 9.1 px | 41.6% | 0.032 | 0.027 | 0.048 → 0.076 | **+60%** |
+| car | 42.2% | 13.4 px | 22.4% | 0.480 | 0.395 | 0.459 → 0.519 | +13% |
+| tricycle | 1.4% | 13.9 px | 16.2% | 0.107 | 0.062 | 0.113 → 0.148 | +31% |
+| van | 7.3% | 14.3 px | 15.3% | 0.238 | 0.182 | 0.243 → 0.314 | +29% |
+| awning-tricycle | 0.9% | 15.3 px | 13.2% | 0.070 | 0.070 | 0.115 → 0.148 | +29% |
+| truck | 3.8% | 22.4 px | 9.4% | 0.177 | 0.188 | 0.256 → 0.330 | +29% |
+| bus | 1.7% | 24.5 px | 7.2% | 0.270 | 0.316 | 0.391 → 0.452 | +16% |
+
+*Rows sorted by median object size. Sizes: [`results/box_sizes.json`](results/box_sizes.json); AP:
+`results/<run>/eval_{val,test}.json`.*
+
+- **Small classes drive most of the `val` → `test-dev` drop.** The four classes with median size under 10 px
+  (people, pedestrian, motor, bicycle) account for 57% of the summed per-class AP lost between `val` and `test-dev`.
+  People lose 57% of their AP and pedestrians 43%, while truck and bus, the largest objects, score *higher* on `test-dev`.
+- **The 960 px gains concentrate in those same classes.** Training at 960 px instead of 640 px raises their `test-dev`
+  AP by 46–66%, against 13–31% for every larger class. Frequency does not predict this: `pedestrian` is 23% of
+  training boxes and `bus` 1.7%, yet the YOLO26n baseline scores `bus` almost four times higher (0.316 vs. 0.085 on
+  `test-dev`). Target size matters much more than class frequency here.
+
 ---
 
 ## Competition Submission (`test-challenge`)
@@ -589,7 +689,7 @@ The final ensemble was run on the 1,580 unlabelled `test-challenge` images and e
 
 ## Pipeline Audit and Statistical Verification
 
-Every stage was checked against an independent reference before any comparison was trusted:
+Each part of the pipeline was checked before using its numbers in comparisons:
 
 | Stage | Check | Result |
 | :--- | :--- | :--- |
@@ -661,7 +761,9 @@ inside annotated ignored regions; it raises AP by 0.002–0.007 and changes no r
 │   ├── benchmark_speed.py      # Single-session latency benchmark
 │   ├── bootstrap_ci.py         # Paired image- and sequence-level bootstrap confidence intervals
 │   ├── qualitative.py          # Comparison panels; recall by size, density, occlusion and class
-│   └── plot_summary.py         # Accuracy-latency and val-vs-test-dev plots
+│   ├── plot_summary.py         # Accuracy-latency and val-vs-test-dev plots
+│   ├── plot_box_sizes.py       # Object size at the network input vs. detection stride
+│   └── plot_error_analysis.py  # TP/FP/FN progression and baseline-vs-ensemble confusion matrices
 ├── src/visdrone_yolo/          # Paths, experiment resolution, COCO evaluation, tiled inference
 ├── results/
 │   ├── <run>/                  # Curves, fitting diagnosis, metrics, COCO evaluations, latency
@@ -670,7 +772,9 @@ inside annotated ignored regions; it raises AP by 0.002–0.007 and changes no r
 │   ├── challenge_audit/        # test-challenge submission audit
 │   ├── experiments_table.md    # One row per training run
 │   ├── speed_benchmark.md      # Latency for every model and mode
-│   └── dataset_audit.json      # Dataset statistics
+│   ├── dataset_audit.json      # Dataset statistics
+│   ├── box_sizes.json          # Object sizes at 640 and 960 px input, per split and class
+│   └── error_analysis.json     # Milestone TP/FP/FN counts and normalized confusion matrices
 ├── pyproject.toml, uv.lock     # Pinned environment (Python 3.12, PyTorch CUDA 12.8, Ultralytics)
 └── README.md
 ```
