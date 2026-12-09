@@ -49,8 +49,8 @@ orange by one only. Each model finds 34 objects above confidence 0.25, almost al
 5. **A stride-4 P2 head only helps on full frames.** It adds +0.014 AP on full frames but nothing once tiling is
    used, because both fix the same resolution deficit (Part IV, cycle 2).
 6. **Validation rankings carry over to `test-dev`.** Every ranking found on `val` reproduces on the 1,610-image
-   `test-dev` holdout. A pipeline audit found and fixed six bugs, including one that had inflated an early result
-   (Pipeline Audit).
+   `test-dev` holdout. A pipeline audit found and fixed nine problems, including one that had inflated an early
+   result (Pipeline Audit).
 
 ## Contents
 
@@ -483,8 +483,7 @@ P2 head is the only difference.
    of a pretrained P2 model would need COCO-pretrained P2 weights, which Ultralytics does not publish.
 
 **Conclusion.** The hypothesis holds on full frames only, so the P2 head is not adopted. It helps full-frame
-inference at 640 px, but it sacrifices the
-pretrained neck and brings nothing once tiling is used. Training at 960 px (+0.070 AP, all layers pretrained) is
+inference at 640 px, but it sacrifices the pretrained neck and brings nothing once tiling is used. Training at 960 px (+0.070 AP, all layers pretrained) is
 the better use of the same compute.
 
 ### Cycle 3: two-model WBF ensemble (adopted)
@@ -666,7 +665,8 @@ Paired bootstrap on `test-dev` ([`test_dev_tiling_wbf`](results/bootstrap/test_d
 - **The two best single models tie** (−0.001 [−0.004, +0.004]), and the **ensemble** adds +0.022
   [+0.020, +0.024] over the better one, reaching 0.293 official AP (1.99× the baseline's 0.147).
 - **Resampling the 61 video sequences instead of images** widens the intervals (about 2× for the ensemble, 3.5×
-  for tiling, whose gain varies most between scenes), and both gains still exclude zero: +0.049 [+0.039, +0.063] and +0.022 [+0.017, +0.027]
+  for tiling, whose gain varies most between scenes), and both gains still exclude zero: tiling +0.049
+  [+0.039, +0.063] and the ensemble +0.022 [+0.017, +0.027]
   ([`test_dev_tiling_wbf_seq`](results/bootstrap/test_dev_tiling_wbf_seq.md),
   [`test_dev_final_seq`](results/bootstrap/test_dev_final_seq.md)).
 
@@ -704,8 +704,9 @@ object sizes are for `test-dev` at 640 px input:
 ## Competition Submission (`test-challenge`)
 
 The final ensemble was run on the 1,580 unlabelled `test-challenge` images and exported in VisDrone format
-(`ensemble_eval.py --split test-challenge --export`). Without labels, the submission was checked three ways
-([`results/challenge_audit/audit.md`](results/challenge_audit/audit.md)):
+(`ensemble_eval.py --split test-challenge --export`, which writes
+`runs/_ensemble/m640wbf_s960wbf_i60/submission/test-challenge.zip`). Without labels, the submission was checked three
+ways ([`results/challenge_audit/audit.md`](results/challenge_audit/audit.md)):
 
 - **Format.** 1,580 files, one per image, 1,402,464 detections (every fused box down to confidence 0.001, at most
   1,000 per image), no malformed or zero-size boxes.
@@ -779,6 +780,9 @@ inside annotated ignored regions; it raises AP by 0.002–0.007 and changes no r
   top of tiling.
 - **Latency** was measured on a laptop GPU at batch 1, where it is bound by kernel launches; a server GPU or
   TensorRT export would rank the models differently.
+- **The local training queue is Windows-only.** `scripts/run_queue.py` reads free memory through the Windows API
+  and stops jobs with `taskkill`; on Linux or macOS these calls would need `psutil`. Training a single run
+  (`scripts/train.py`) and the Colab notebook are unaffected.
 
 ---
 
