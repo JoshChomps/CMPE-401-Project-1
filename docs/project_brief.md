@@ -12,7 +12,7 @@ This project builds a reproducible experimental pipeline for real-time aerial ob
 4. Analyze training vs. validation loss dynamics and convergence behavior.
 5. Diagnose overfitting and underfitting with explicit reference to dataset size and model capacity.
 6. Perform theory-driven iterative model improvements (`Baseline -> Experimental Settings -> Controlled Modification -> Evaluation -> Analysis -> Conclusion`).
-7. Compare multiple YOLO generations quantitatively (Optional Part V, included in our full protocol).
+7. Compare multiple YOLO generations quantitatively (Optional Part V, included in my full protocol).
 8. Publish reproducible code, configurations, and results via GitHub.
 
 ## 2. Dataset: VisDrone2019-DET (Task 1: Object Detection in Images)

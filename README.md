@@ -68,6 +68,7 @@ orange by one only. Each model finds 34 objects above confidence 0.25, almost al
 - [Limitations and Future Work](#limitations-and-future-work)
 - [Repository Layout](#repository-layout)
 - [References](#references)
+- [AI Disclosure](#ai-disclosure)
 
 ---
 
@@ -224,7 +225,7 @@ YOLO26n at 640 px with the shared recipe. YOLO11n, trained identically, is the r
 | YOLO11n | 2.61 M | 6.6 | 0.441 | 0.335 | 0.324 | 0.181 | 0.182 | 0.093 |
 
 *Precision through mAP50-95: Ultralytics `val` on the best checkpoint. COCO AP and AP small (objects under 32² px):
-our COCO-style evaluator on saved predictions; it reproduces Ultralytics' mAP50-95 to 0.0001 when given the same
+my COCO-style evaluator on saved predictions; it reproduces Ultralytics' mAP50-95 to 0.0001 when given the same
 predictions (Pipeline Audit).*
 
 Per-class AP50-95 for YOLO26n: car 0.480 · bus 0.270 · van 0.238 · truck 0.177 · pedestrian 0.147 · motor 0.146 ·
@@ -335,8 +336,8 @@ COCO AP on `val`, full frame / tiled. Δ: paired bootstrap, official protocol, 9
 | Model scale | YOLO26 n → s → m, 640 px | 0.175 / 0.231 → 0.235 / 0.284 → **0.278 / 0.327**; s → m ΔAP +0.044 [+0.040, +0.049] / +0.044 [+0.039, +0.049] |
 | Input resolution | YOLO26s, 640 → 960 px | 0.235 / 0.284 → **0.304 / 0.324**; ΔAP +0.070 [+0.065, +0.075] / +0.039 [+0.034, +0.044] |
 
-**Seed-to-seed noise.** A bootstrap interval covers image sampling, not training randomness, so we
-retrained YOLO26n with a different seed. AP moved by 0.001–0.002, so we treat differences under about 0.003 AP as
+**Seed-to-seed noise.** A bootstrap interval covers image sampling, not training randomness, so I
+retrained YOLO26n with a different seed. AP moved by 0.001–0.002, so I treat differences under about 0.003 AP as
 unresolved. Every effect reported below is many times larger.
 
 **Optimizer.** MuSGD (SGD with Muon-style orthogonalized momentum, from YOLO26's release) adds +0.008 AP. Two
@@ -732,7 +733,7 @@ Each part of the pipeline was checked before using its numbers in comparisons:
 | Labels | YOLO labels vs. raw VisDrone annotations, all labelled splits | every box matches to 0.001 px |
 | Splits | Video sequences shared between splits | `train`/`val` share 24 sequences (5% of `val` boxes, at least 100 frames apart; removing them moves AP by about 0.002); `test-dev` shares none |
 | Training | Each run's saved arguments vs. its definition; resumed runs | intended settings everywhere; epochs continuous across resumes; no NaN losses |
-| Scoring | Ultralytics' own predictions through our evaluator | 0.1760 vs. Ultralytics' 0.1759 |
+| Scoring | Ultralytics' own predictions through my evaluator | 0.1760 vs. Ultralytics' 0.1759 |
 | Evaluator | Ground truth fed back as predictions | AP = 1.0 in every size bucket |
 | Bootstrap | Point estimates vs. `faster-coco-eval` | identical to four decimals |
 
@@ -850,3 +851,10 @@ vs. YOLOv8 architecture), [`docs/experiment_plan.md`](docs/experiment_plan.md) (
   *ECCV*, 2020.
 - B. Phipson, G. K. Smyth, "Permutation P-values Should Never Be Zero: Calculating Exact P-values When Permutations
   Are Randomly Drawn," *Statistical Applications in Genetics and Molecular Biology*, 2010.
+
+---
+
+## AI Disclosure
+
+AI tools were used to verify results and analysis, to help develop some of the code, and to proofread and edit
+this README and the documentation in `docs/`.
